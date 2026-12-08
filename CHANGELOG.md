@@ -52,3 +52,14 @@ is a new version.
   (ECMA-262 22.2) with Unicode properties and case mapping generated from
   V8's own answers, and a PCRE2-shaped API (`pcre.bend`: compile,
   match_at, ovector, substring, substitute) whose tests are V8's answers.
+- element-flexbox 0.1.0.0: first version. Flexbox arithmetic (CSS Flexible
+  Box Layout 1 section 9) and a Yoga-shaped API (`yoga.bend`: style setters,
+  nodes, calculate_layout, a child's box by its path). Yoga's
+  Chrome-generated tests: 577 of the 578 converted pass; the one that fails
+  (`flex_basis_length_flexes_in_row_no_narrower_than_inflexible_item`) gives
+  95 px where Chrome gives 85.
+- element-font 0.1.0.0: first version. The Spleen 8x16 bitmap font
+  (BSD-2-Clause, in `NOTICE`) and its glyph lookup.
+- element-raster 0.1.0.0: first version. A 2D rasterizer with Chrome's
+  antialiasing rules and a Cairo-shaped API (`draw.bend`); 60 cases checked
+  against Chrome's pixels. Imports element-font 0.1.0.0.
