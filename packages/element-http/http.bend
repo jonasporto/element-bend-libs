@@ -1,6 +1,6 @@
 import Base
 import element-compress@0.1.0.1/gzip.bend as Gzip
-import element-rfc3986@0.1.0.1/url.bend as Url
+import element-rfc3986@0.1.0.2/url.bend as Url
 import element-text@0.1.0.0/utf8.bend as U
 
 # K3.2 HTTP/1.1 client, the pure half: build a request, parse a response from
@@ -99,7 +99,7 @@ def lines_go(s: String, +cur: List<&2, Char>, +out: List<&2, String>) -> List<&2
       lines_go(
         t,
         Bool.pick(List<&2, Char>, nl || Char.is_eq(h, '\r'), Bool.pick(List<&2, Char>, nl, Nil{}, cur), h <> cur),
-        Bool.pick(List<&2, String>, nl, String.from_list(List.reverse(&2, Char, cur)) <> out, out)
+        Url.chars_onto(nl, cur, out)
       )
 
 def trim_left(s: String) -> String:
@@ -510,7 +510,7 @@ def parse(bs: List<&2, U32>) -> Result<&2, &2, String, Resp>:
 # What a response means at `url`: a page (decoded HTML), a redirect to an
 # absolute URL, or an error.
 type Next is Data:
-  Page{html: String}
+  Page{html: String, status: U32}
   Go{url: String}
   Bad{msg: String}
 
@@ -522,8 +522,12 @@ def next_of(r: Resp, +url: String) -> Next:
     case Resp{+status, +headers, +body}:
       Bool.pick(Next, is_redirect(status) && Bool.not(String.eq(header(headers, "location"), "")),
         Go{Url.resolve(url, header(headers, "location"))},
-        Bool.pick(Next, (status >= 200 : U32) && (status < 300 : U32),
-          Page{U.decode(header(headers, "content-type"), body)},
+        # (a 4xx or 5xx with a body is the document the server sent, as a
+        # browser shows it: a 404 page, a bot check's 403; the status is the
+        # response's, which the caller reports. Until 2026-12-08 it was an
+        # error and the navigation failed where Chrome shows the page.)
+        Bool.pick(Next, ((status >= 200 : U32) && (status < 300 : U32)) || ((status >= 400 : U32) && (status < 600 : U32) && Bool.not(List.is_empty(&2, U32, body))),
+          Page{U.decode(header(headers, "content-type"), body), status},
           Bad{"http: status " ++ U32.show(status)}))
 
 def next(r: Result<&2, &2, String, Resp>, +url: String) -> Next:
@@ -553,7 +557,7 @@ def is_go(n: Next) -> Bool:
   match n:
     case Go{url}:
       True{}
-    case Page{html}:
+    case Page{html, status}:
       False{}
     case Bad{msg}:
       False{}
@@ -562,14 +566,14 @@ def go_url(n: Next) -> String:
   match n:
     case Go{url}:
       url
-    case Page{html}:
+    case Page{html, status}:
       SNil{}
     case Bad{msg}:
       SNil{}
 
 def final_of(n: Next) -> String:
   match n:
-    case Page{html}:
+    case Page{html, status}:
       html
     case Bad{msg}:
       "ERROR " ++ msg

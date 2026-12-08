@@ -3,7 +3,7 @@
 URLs as RFC 3986: parse, resolve against a base, remove dot segments, recompose.
 
 ```bend
-import element-rfc3986@0.1.0.1/url.bend as Url
+import element-rfc3986@0.1.0.2/url.bend as Url
 ```
 
 Import the module you use: `package.bend` only gathers the modules for the

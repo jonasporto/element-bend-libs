@@ -93,16 +93,25 @@ def sub_go(a: List<&2, U32>, +b: List<&2, U32>, +br: U32) -> List<&2, U32>:
       +borrow = (x < y : U32)
       Bool.pick(U32, borrow, ((x + 65536 : U32) - y : U32), (x - y : U32)) <> sub_go(t, tail0(b), Bool.pick(U32, borrow, 1, 0))
 
-def drop_zeros(xs: List<&2, U32>) -> List<&2, U32>:
+def no_limbs(xs: List<&2, U32>) -> Bool:
+  match xs:
+    case Nil{}:
+      True{}
+    case Con{x, t}:
+      False{}
+
+# Without zero limbs on the high side (a limb list is low first, so they are
+# its last ones). One pass, the higher limbs' answer first: a limb stays when
+# it is not zero or a limb above it stayed. (It reversed the list, dropped the
+# zeros with an eager pick over the recursive call, which walked all of it,
+# and reversed it back: 2.2% of a python.org load, 2026-11-23.)
+def norm(+xs: List<&2, U32>) -> List<&2, U32>:
   match xs:
     case Nil{}:
       Nil{}
-    case Con{+x, +t}:
-      Bool.pick(List<&2, U32>, U32.is_zero(x), drop_zeros(t), x <> t)
-
-# Without zero limbs on the high side.
-def norm(+xs: List<&2, U32>) -> List<&2, U32>:
-  List.reverse(&2, U32, drop_zeros(List.reverse(&2, U32, xs)))
+    case Con{+x, t}:
+      +r = norm(t)
+      Bool.pick(List<&2, U32>, U32.is_zero(x) && no_limbs(r), Nil{}, x <> r)
 
 def n_sub(+a: List<&2, U32>, +b: List<&2, U32>) -> List<&2, U32>:
   norm(sub_go(a, b, 0))
@@ -683,17 +692,70 @@ def rem(+a: F, +b: F) -> F:
 
 # ---- powers --------------------------------------------------------------------------------------
 
+# m^k * acc, m the short operand of each product: n_mul walks its first
+# operand's limbs and adds each row to the rest, so the long one first made
+# a product cost the square of its length (Math.pow(2, -1000) took 28 s).
 def n_pow(k: Nat, +m: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
   match k:
     case 0n:
       acc
     case 1n+r:
-      n_pow(r, m, n_mul(acc, m))
+      n_pow(r, m, n_mul(m, acc))
+
+# The trailing zero bits of a 16-bit limb that is not zero (`low`: its
+# lowest bit is set).
+def ctz_go(k: Nat, low: Bool, +x: U32, +acc: U32) -> U32:
+  match k:
+    case 0n:
+      acc
+    case 1n+f:
+      match low:
+        case True{}:
+          acc
+        case False{}:
+          +y = U32.shrn(x, 1n)
+          ctz_go(f, U32.is_eq(U32.and(y, 1), 1), y, (acc + 1 : U32))
+
+def ctz16(+x: U32) -> U32:
+  ctz_go(16n, U32.is_eq(U32.and(x, 1), 1), x, 0)
+
+def no_limb(xs: List<&2, U32>) -> Bool:
+  match xs:
+    case Nil{}:
+      True{}
+    case Con{x, t}:
+      False{}
+
+# The trailing zero bits of a natural that is not zero (`zero`: its lowest
+# limb is 0).
+def tz_go(k: Nat, zero: Bool, xs: List<&2, U32>, +acc: U32) -> U32:
+  match k:
+    case 0n:
+      acc
+    case 1n+f:
+      match zero:
+        case True{}:
+          match xs:
+            case Nil{}:
+              acc
+            case Con{x, +t}:
+              tz_go(f, U32.is_zero(head0(t)) && Bool.not(no_limb(t)), t, (acc + 16 : U32))
+        case False{}:
+          +c = ctz16(head0(xs))
+          (acc + c : U32)
+
+def tz_of(+m: List<&2, U32>) -> U32:
+  tz_go(80n, U32.is_zero(head0(m)), m, 0)
 
 # x ** n for an integer n, exact then rounded once: (m 2^e)^n = m^n 2^(e n);
 # a negative n is 1 / x^|n| (a quotient with a sticky bit). |n| is capped
 # at 2100 (beyond it every finite x != 1 over- or underflows anyway).
-def pow_fin(+neg: Bool, +m: List<&2, U32>, +e: U32, +n: U32) -> F:
+# (m's trailing zero bits go to the exponent first: the same value, and a
+# power of two, or of ten, is then the power of a small odd natural)
+def pow_fin(+neg: Bool, +m0: List<&2, U32>, +e0: U32, +n: U32) -> F:
+  +tz = tz_of(m0)
+  +m = n_shr(m0, tz)
+  +e = (e0 + tz : U32)
   +an = Bool.pick(U32, S.is_neg(n), (0 - n : U32), n)
   +k = U32.min(an, 2100)
   +mn = n_pow(U32.to_nat(k), m, one())
@@ -1051,6 +1113,129 @@ def f_lo(f: F) -> U32:
     case F{hi, lo}:
       lo
 
+# ---- the shortest digits in one pass (Steele & White, Burger & Dybvig's free-format) ----------
+# v = m * 2^e lies in a rounding interval, the halves of the gaps to its neighbours; the digits are
+# made one at a time from r/s, the interval's halves m+/s and m-/s scaled with them, until the digits
+# so far, or those with the last one raised, fall in the interval. The rules are V8's bignum-dtoa
+# (GenerateShortestDigits): the interval's ends are in it when m is even (a read rounds half to
+# even), the gap below a power of two is half the gap above it but at the smallest exponent, and a
+# last digit at the middle of both goes to the even one. (It tried 1, 2, ... 17 digits, each rounded
+# by a division of m * 2^e by a power of ten and read back by another: 0.3 ms a number.)
+
+type Sh is Data:
+  Sh{r: +List<U32>, s: +List<U32>, mp: +List<U32>, mm: +List<U32>}
+
+# m = 2^52: a power of two, its gap below half the one above (not at the smallest exponent).
+def sh_bound(+m: List<&2, U32>, +e: U32) -> Bool:
+  U32.is_eq(n_cmp(m, n_shl(one(), 52)), 1) && Bool.not(U32.is_eq(e, 4294966222))
+
+def sh_low(bnd: Bool, +m: List<&2, U32>, +e: U32) -> Sh:
+  match bnd:
+    case False{}:
+      Sh{n_shl(m, 1), n_shl(one(), (1 - e : U32)), one(), one()}
+    case True{}:
+      Sh{n_shl(m, 2), n_shl(one(), (2 - e : U32)), [2], one()}
+
+def sh_high(bnd: Bool, +m: List<&2, U32>, +e: U32) -> Sh:
+  match bnd:
+    case False{}:
+      Sh{n_shl(m, (e + 1 : U32)), [2], n_shl(one(), e), n_shl(one(), e)}
+    case True{}:
+      Sh{n_shl(m, (e + 2 : U32)), [4], n_shl(one(), (e + 1 : U32)), n_shl(one(), e)}
+
+def sh_init(neg_e: Bool, +bnd: Bool, +m: List<&2, U32>, +e: U32) -> Sh:
+  match neg_e:
+    case True{}:
+      sh_low(bnd, m, e)
+    case False{}:
+      sh_high(bnd, m, e)
+
+# scaled by 10^k: s for k >= 0, r and both halves for k < 0
+def sh_scale(neg_k: Bool, sh: Sh, +k: U32) -> Sh:
+  match neg_k:
+    case False{}:
+      match sh:
+        case Sh{+r, +s, +mp, +mm}:
+          Sh{r, n_mul(s, pow10(U32.to_nat(k))), mp, mm}
+    case True{}:
+      match sh:
+        case Sh{+r, +s, +mp, +mm}:
+          +t = pow10(U32.to_nat((0 - k : U32)))
+          Sh{n_mul(r, t), s, n_mul(mp, t), n_mul(mm, t)}
+
+# r + m+ reaches s (or passes it, when the ends are not in the interval): the digits start one
+# place higher (the estimate k may be one too low, never too high)
+def sh_up(+even: Bool, sh: Sh) -> Bool:
+  match sh:
+    case Sh{+r, +s, +mp, mm}:
+      +c = n_cmp(n_add(r, mp), s)
+      Bool.pick(Bool, even, (c >= 1 : U32), U32.is_eq(c, 2))
+
+def sh_fix(up: Bool, sh: Sh) -> Sh:
+  match up:
+    case False{}:
+      sh
+    case True{}:
+      match sh:
+        case Sh{+r, +s, +mp, +mm}:
+          Sh{r, mul_small(s, 10, 0), mp, mm}
+
+# the last digit at the middle of d and d + 1: the even one
+def sh_tie(+c: U32, +d: U32) -> U32:
+  Bool.pick(U32, U32.is_zero(c), d, Bool.pick(U32, U32.is_eq(c, 2), (d + 1 : U32), Bool.pick(U32, U32.is_zero(U32.and(d, 1)), d, (d + 1 : U32))))
+
+def sh_both(high: Bool, +d: U32, +r: List<&2, U32>, +s: List<&2, U32>) -> U32:
+  match high:
+    case True{}:
+      sh_tie(n_cmp(n_shl(r, 1), s), d)
+    case False{}:
+      d
+
+# the digit made: d, or d + 1 when only the high end is reached
+def sh_digit(low: Bool, +high: Bool, +d: U32, +r: List<&2, U32>, +s: List<&2, U32>) -> U32:
+  match low:
+    case True{}:
+      sh_both(high, d, r, s)
+    case False{}:
+      Bool.pick(U32, high, (d + 1 : U32), d)
+
+# The digits, most significant first (17 at most; the fuel is a bound).
+def sh_go(fuel: Nat, stop: Bool, +r: List<&2, U32>, +s: List<&2, U32>, +mp: List<&2, U32>, +mm: List<&2, U32>, +even: Bool, +acc: List<&2, Char>) -> List<&2, Char>:
+  match fuel:
+    case 0n:
+      List.reverse(&2, Char, acc)
+    case 1n+f:
+      match stop:
+        case True{}:
+          List.reverse(&2, Char, acc)
+        case False{}:
+          +qr = n_divmod(mul_small(r, 10, 0), s)
+          +d = head0(q_of(qr))
+          +rr = r_of(qr)
+          +mp10 = mul_small(mp, 10, 0)
+          +mm10 = mul_small(mm, 10, 0)
+          +cl = n_cmp(rr, mm10)
+          +ch = n_cmp(n_add(rr, mp10), s)
+          +low = Bool.pick(Bool, even, (cl <= 1 : U32), U32.is_zero(cl))
+          +high = Bool.pick(Bool, even, (ch >= 1 : U32), U32.is_eq(ch, 2))
+          +dg = sh_digit(low, high, d, rr, s)
+          sh_go(f, low || high, rr, s, mp10, mm10, even, Char.from_u32((48 + dg : U32)) <> acc)
+
+def sh_digits(sh: Sh, +even: Bool) -> List<&2, Char>:
+  match sh:
+    case Sh{+r, +s, +mp, +mm}:
+      sh_go(21n, False{}, r, s, mp, mm, even, Nil{})
+
+# |v|'s shortest digits laid out as ES 9.8.1 Number::toString says.
+def shortest_text(+m: List<&2, U32>, +e: U32) -> String:
+  +even = Bool.not(odd(m))
+  +k1 = k_of(m, e)
+  +k0 = (k1 + 1 : U32)
+  +sh0 = sh_scale(S.is_neg(k0), sh_init(S.is_neg(e), sh_bound(m, e), m, e), k0)
+  +up = sh_up(even, sh0)
+  +k = Bool.pick(U32, up, (k0 + 1 : U32), k0)
+  layout(strip0(String.from_list(sh_digits(sh_fix(up, sh0), even))), k)
+
 def show_dec(d: Dec, +f: F) -> String:
   match d:
     case DNaN{}:
@@ -1060,9 +1245,7 @@ def show_dec(d: Dec, +f: F) -> String:
     case DZero{neg}:
       "0"
     case DFin{+neg, +m, +e}:
-      +t = abs(f)
-      +dg = digits_at(m, e, 1, k_of(m, e))
-      Bool.pick(String, neg, "-", "") ++ digits_text(shortest(17n, digits_back(dg, 1, t), dg, m, e, 1, t))
+      Bool.pick(String, neg, "-", "") ++ shortest_text(m, e)
 
 def show(+f: F) -> String:
   show_dec(dec(f), f)

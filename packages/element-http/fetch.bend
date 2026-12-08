@@ -1,6 +1,6 @@
 import Base
 import ./sock.bend as Sock
-import element-rfc3986@0.1.0.1/url.bend as Url
+import element-rfc3986@0.1.0.2/url.bend as Url
 import ./http.bend as Http
 import element-text@0.1.0.0/utf8.bend as U
 import ./io.bend as Tls
@@ -177,7 +177,7 @@ type FS is Data:
   Want{url: String, hops: U32, req: Req}
   Plain{url: String, host: String, port: U32, target: String, hops: U32, tls: Bool, req: Req}
   Read{url: String, bytes: +List<U32>, hops: U32, req: Req}
-  Final{url: String, html: String}
+  Final{url: String, html: String, status: U32}
   Refuse{msg: String}
   Got{url: String, status: U32, ctype: String, body: String, acao: String, hdrs: String}
 
@@ -193,8 +193,8 @@ def plan(+url: String, +hops: U32, +req: Req) -> FS:
 # A redirect is followed with GET (what browsers do after a form POST).
 def after_read(n: Http.Next, +url: String, +hops: U32, +req: Req) -> FS:
   match n:
-    case Http.Page{html}:
-      Final{url, html}
+    case Http.Page{html, status}:
+      Final{url, html, status}
     case Http.Go{to}:
       Want{to, (hops + 1 : U32), as_get(req)}
     case Http.Bad{msg}:
@@ -211,7 +211,7 @@ def read_result(r: Result<&1, &1, U32 & String, List<&2, U32>>, +url: String, +h
 
 # A page, where it ended up, and the cookie jar after every response on the way.
 type Visit is Data:
-  Visit{url: String, html: String, jar: +List<Ck.Cookie>}
+  Visit{url: String, html: String, jar: +List<Ck.Cookie>, status: U32}
 
 def out_of_steps() -> IO(Result<&1, &1, U32 & String, Visit>):
   IO.pure(Result<&1, &1, U32 & String, Visit>, Fail{(1, "navigation ran out of steps")})
@@ -348,6 +348,16 @@ def send_any(tls: Bool, +host: String, port: U32, +req: String, +cap: U32, +trus
   IO(Result<&1, &1, U32 & String, List<&2, U32>>):
   send_within(deadline_ticks(), tls, host, port, req, cap, trust)
 
+# The Host header's value (RFC 9110 7.2): the host, and its port when it is
+# not the scheme's own (http 80, https 443). Element sent the bare host, so
+# a server on another port saw a Host that names another origin (a virtual
+# host, or a redirect built from Host, then points at port 80).
+def host_header(+host: String, +port: U32, +tls: Bool) -> String:
+  Bool.pick(String, U32.is_eq(port, Bool.pick(U32, tls, 443, 80)), host, host ++ ":" ++ U32.show(port))
+
+def host_header_of(+url: String, +tls: Bool) -> String:
+  host_header(Url.url_host(Url.parse(url)), Url.url_port(Url.parse(url)), tls)
+
 # an https request through a pool asks the server to keep the connection
 def request_of(r: Req, +host: String, +target: String, +cookie: String, +keep: Bool) -> String:
   match r:
@@ -366,8 +376,8 @@ def nav(k: Nat, st: FS, +cap: U32, +trust: Tls.Store, +jar: List<&2, Ck.Cookie>,
       out_of_steps()
     case 1n+r:
       match st:
-        case Final{url, html}:
-          IO.pure(Result<&1, &1, U32 & String, Visit>, Done{Visit{url, html, jar}})
+        case Final{url, html, status}:
+          IO.pure(Result<&1, &1, U32 & String, Visit>, Done{Visit{url, html, jar, status}})
         case Refuse{msg}:
           IO.pure(Result<&1, &1, U32 & String, Visit>, Fail{(1, msg)})
         case Got{url, status, ctype, body, acao, hdrs}:
@@ -382,7 +392,7 @@ def nav(k: Nat, st: FS, +cap: U32, +trust: Tls.Store, +jar: List<&2, Ck.Cookie>,
           IO.bind(
             Result<&1, &1, U32 & String, List<&2, U32>>,
             Result<&1, &1, U32 & String, Visit>,
-            send_any(tls, host, port, request_of(req, host, target, Ck.header(jar, host, path_of(target), tls, now), tls && Tls.is_pooled(trust)), cap, trust),
+            send_any(tls, host, port, request_of(req, host_header_of(url, tls), target, Ck.header(jar, host, path_of(target), tls, now), tls && Tls.is_pooled(trust)), cap, trust),
             res => nav(r, read_result(res, url, hops, req), cap, trust, jar, now)
           )
 
@@ -397,7 +407,7 @@ def page_of(r: Result<&1, &1, U32 & String, Visit>) -> IO(Result<&1, &1, U32 & S
       IO.pure(Result<&1, &1, U32 & String, Page>, Fail{e})
     case Done{v}:
       match v:
-        case Visit{url, html, jar}:
+        case Visit{url, html, jar, status}:
           IO.pure(Result<&1, &1, U32 & String, Page>, Done{Page{url, html}})
 
 # Fetch with no cookies, as `req` says (a page's stylesheets carry its
@@ -466,7 +476,7 @@ def anav(k: Nat, st: FS, +cap: U32, +trust: Tls.Store, +jar: List<&2, Ck.Cookie>
       match st:
         case Got{+url, +status, +ctype, +body, +acao, +hdrs}:
           IO.pure(Result<&1, &1, U32 & String, Answer>, Done{Answer{url, status, ctype, body, acao, jar, hdrs}})
-        case Final{url, html}:
+        case Final{url, html, status}:
           IO.pure(Result<&1, &1, U32 & String, Answer>, Fail{(1, "a navigation's page in a script request")})
         case Refuse{+msg}:
           IO.pure(Result<&1, &1, U32 & String, Answer>, Fail{(refuse_code(msg), msg)})
@@ -480,7 +490,7 @@ def anav(k: Nat, st: FS, +cap: U32, +trust: Tls.Store, +jar: List<&2, Ck.Cookie>
           IO.bind(
             Result<&1, &1, U32 & String, List<&2, U32>>,
             Result<&1, &1, U32 & String, Answer>,
-            send_within(ticks, tls, host, port, request_of(req, host, target, Ck.header(jar, host, path_of(target), tls, now), tls && Tls.is_pooled(trust)), cap, trust),
+            send_within(ticks, tls, host, port, request_of(req, host_header_of(url, tls), target, Ck.header(jar, host, path_of(target), tls, now), tls && Tls.is_pooled(trust)), cap, trust),
             res => anav(r, read_result(res, url, hops, req), cap, trust, jar, now, ticks)
           )
 

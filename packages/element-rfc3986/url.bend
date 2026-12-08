@@ -170,6 +170,17 @@ def show(u: Url) -> String:
 # first); ".." pops it. A leading "/" and a trailing "/" (after ".", "..",
 # or an empty last segment) are kept as the RFC's string algorithm keeps them.
 
+# The chars gathered so far (last first) put on `out` as a string when `on`.
+# (A match: a pick made the string at every char, so a piece cost the square
+# of its length; http.bend's head lines take it too. 2026-11-23: an HTTP
+# head's lines were 2.4% of a Wikipedia load.)
+def chars_onto(on: Bool, +acc: List<&2, Char>, +out: List<&2, String>) -> List<&2, String>:
+  match on:
+    case True{}:
+      String.from_list(List.reverse(&2, Char, acc)) <> out
+    case False{}:
+      out
+
 def split_segs(s: String, +acc: List<&2, Char>, +out: List<&2, String>) -> List<&2, String>:
   match s:
     case SNil{}:
@@ -179,7 +190,7 @@ def split_segs(s: String, +acc: List<&2, Char>, +out: List<&2, String>) -> List<
       split_segs(
         t,
         Bool.pick(List<&2, Char>, slash, Nil{}, h <> acc),
-        Bool.pick(List<&2, String>, slash, String.from_list(List.reverse(&2, Char, acc)) <> out, out)
+        chars_onto(slash, acc, out)
       )
 
 def pop(xs: List<&2, String>) -> List<&2, String>:

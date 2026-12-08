@@ -6,7 +6,10 @@ import Base
 # media queries that hold: see media_query), and each style rule becomes
 # its selector text and its declarations. A style rule inside `@media Q`
 # keeps its selector as "@media Q" U+0001 selector (media_sep), for the
-# caller to evaluate Q against a viewport. The declarations of every block
+# caller to evaluate Q against a viewport. One inside `@supports C` keeps
+# U+0005 C in the same place (alone at the top level, after Q or a layer
+# when nested in one, once per level: supports_cond), for the caller to
+# decide C; the library does not know which properties a browser has. The declarations of every block
 # nested in any other at-rule are kept as a rule whose selector is "@": nothing
 # matches it, and it tells a reader which properties some rule Element does
 # not apply may set (getComputedStyle refuses those rather than guess). Declarations
@@ -67,7 +70,7 @@ type M is Data:
   MMStr{q: String, quote: Char}
   MMEsc{q: String, quote: Char}
   MMPre{q: String}
-  MMAt{q: String, depth: U32}
+  MMAt{q: String, depth: U32, kf: String}
 
 type St is Data:
   St{mode: M, sel: +List<Char>, body: +List<Char>, rules: +List<Rule>}
@@ -95,7 +98,14 @@ def trim(+s: String) -> String:
   rev_str(String.to_list(trim_left(rev_str(String.to_list(trim_left(s))))))
 
 
-# A prelude that opens `@media`: its query ("" when it is another at-rule).
+# A prelude that opens `@supports C`: U+0005 and C, the part of a guard
+# this block adds ("" when it is another at-rule). C is kept as written.
+def supports_cond(+pre: String) -> String:
+  +t = trim(pre)
+  Bool.pick(String, String.starts_with(String.to_lower(t), "supports"), "\u{5}" ++ trim(String.drop(t, 8n)), "")
+
+# A prelude that opens `@media`: its query (an @supports one: supports_cond;
+# "" when it is another at-rule).
 # `@layer name {` opens the same way, its query U+0002 and the layer's name:
 # its rules are ordinary ones in that cascade layer (css.bend resolve_one
 # and compile rank them).
@@ -103,7 +113,44 @@ def media_query(+pre: String) -> String:
   +t = trim(pre)
   +low = String.to_lower(t)
   Bool.pick(String, String.starts_with(low, "layer") && Bool.not(String.contains(t, ",")), "\u{2}" ++ trim(String.drop(t, 5n)),
-    Bool.pick(String, String.starts_with(low, "media") && Bool.not(String.eq(low, "media")), trim(String.drop(t, 5n)), ""))
+    Bool.pick(String, String.starts_with(low, "media") && Bool.not(String.eq(low, "media")), trim(String.drop(t, 5n)), supports_cond(pre)))
+
+# A prelude that opens `@media` inside a group: U+0004 and its query, the
+# part of a guard this block adds ("" when it is not one). Both queries must
+# hold (css.bend media_matches). It was skipped as an unknown at-rule, its
+# rules unsure for what they matched: wikipedia's `@media screen { @media all
+# and (max-width: calc(640px - 1px)) { .mw-parser-output table { display:
+# block } } }` made display unsure on every table of an article, and so on
+# every element under one (a display reads its parent's).
+def nested_media(+pre: String) -> String:
+  +t = trim(pre)
+  +low = String.to_lower(t)
+  Bool.pick(String, String.starts_with(low, "media") && Bool.not(String.eq(low, "media")), "\u{4}" ++ trim(String.drop(t, 5n)), "")
+
+# Closing a block opened inside the sheet's group rules: the guard one level
+# up, that is q without its last U+0005 or U+0004 part. A guard with none
+# (`@media Q`, `@layer`) was the outermost group, and the sheet's top level is
+# next.
+def outer_seen(mark: Bool, +cur: List<&2, Char>, +seen: List<&2, Char>) -> List<&2, Char>:
+  match mark:
+    case True{}:
+      List.append(&2, Char, cur, seen)
+    case False{}:
+      seen
+
+# `seen`: what came before the last U+0005 so far, `cur`: from it on (both
+# reversed).
+def outer_go(s: String, +seen: List<&2, Char>, +cur: List<&2, Char>) -> List<&2, Char>:
+  match s:
+    case SNil{}:
+      seen
+    case SCon{+c, t}:
+      +mark = Char.is_eq(c, '\u{5}') || Char.is_eq(c, '\u{4}')
+      outer_go(t, outer_seen(mark, cur, seen), Bool.pick(List<&2, Char>, mark, [c], c <> cur))
+
+def close_group(+q: String) -> M:
+  +up = rev_str(outer_go(q, Nil{}, Nil{}))
+  Bool.pick(M, String.is_empty(up), MSel{}, MMSel{up})
 
 # The name a @keyframes (or @-webkit-keyframes) prelude declares, else "".
 def keyframes_name(+pre: String) -> String:
@@ -111,6 +158,16 @@ def keyframes_name(+pre: String) -> String:
   +low = String.to_lower(t)
   Bool.pick(String, String.starts_with(low, "keyframes"), trim(String.drop(t, 9n)),
     Bool.pick(String, String.starts_with(low, "-webkit-keyframes"), trim(String.drop(t, 17n)), ""))
+
+# An at-rule opening inside a group: `@supports C` and `@media Q` are one
+# more group (its rules guarded by q and C, or q and Q), any other is skipped
+# as MMAt skips (a
+# @keyframes block remembering its name, as at the top level: its keyframes
+# were labelled "@0%", a selector no engine reads, so getComputedStyle took
+# them to reach every element: stripe.com's opacity on all 2460).
+def open_in_group(+q: String, +pre: String, +rules: List<&2, Rule>) -> St:
+  +c = supports_cond(pre) ++ nested_media(pre)
+  Bool.pick(St, String.is_empty(c), St{MMAt{q, 1, keyframes_name(pre)}, Nil{}, Nil{}, rules}, St{MMSel{q ++ c}, Nil{}, Nil{}, rules})
 
 # Opening an at-rule's block: @media parses its rules, any other is skipped
 # (a @keyframes block remembers its name).
@@ -277,6 +334,23 @@ def layer_stmt(+pre: String, +rules: List<&2, Rule>) -> List<&2, Rule>:
   +t = trim(pre)
   Bool.pick(List<&2, Rule>, String.starts_with(String.to_lower(t), "layer"), layer_rules(split(String.drop(t, 5n), ','), rules), rules)
 
+# A character of a selector inside a group: '}' closes the group (matched,
+# so the guard is not rewritten at every character).
+def mm_sel_char(close: Bool, +q: String, +sel: List<&2, Char>, +body: List<&2, Char>, +rules: List<&2, Rule>, +c: Char) -> St:
+  match close:
+    case True{}:
+      St{close_group(q), Nil{}, Nil{}, rules}
+    case False{}:
+      St{MMSel{q}, c <> sel, body, rules}
+
+# A character of an at-rule's prelude inside a group: '{' opens it.
+def mm_pre_char(open: Bool, +q: String, +sel: List<&2, Char>, +rules: List<&2, Rule>, +c: Char) -> St:
+  match open:
+    case True{}:
+      open_in_group(q, rev_str(sel), rules)
+    case False{}:
+      Bool.pick(St, Char.is_eq(c, ';'), St{MMSel{q}, Nil{}, Nil{}, rules}, St{MMPre{q}, c <> sel, Nil{}, rules})
+
 # One character of the sheet.
 def step(st: St, +c: Char) -> St:
   match st:
@@ -300,7 +374,7 @@ def step(st: St, +c: Char) -> St:
         case MMSel{+q}:
           Bool.pick(St, at_start(Char.is_eq(c, '@'), sel), St{MMPre{q}, Nil{}, Nil{}, rules},
             Bool.pick(St, Char.is_eq(c, '{'), St{MMDecl{q}, sel, Nil{}, rules},
-              Bool.pick(St, Char.is_eq(c, '}'), St{MSel{}, Nil{}, Nil{}, rules}, St{MMSel{q}, c <> sel, body, rules})))
+              mm_sel_char(Char.is_eq(c, '}'), q, sel, body, rules, c)))
         case MMDecl{+q}:
           close_mrule(Char.is_eq(c, '}'), q, sel, body, rules, c)
         case MMStr{+q, +quote}:
@@ -308,16 +382,16 @@ def step(st: St, +c: Char) -> St:
         case MMEsc{+q, +quote}:
           St{MMStr{q, quote}, sel, c <> body, rules}
         case MMPre{+q}:
-          Bool.pick(St, Char.is_eq(c, '{'), St{MMAt{q, 1}, Nil{}, Nil{}, rules},
-            Bool.pick(St, Char.is_eq(c, ';'), St{MMSel{q}, Nil{}, Nil{}, rules}, St{MMPre{q}, Nil{}, Nil{}, rules}))
-        case MMAt{+q, +depth}:
+          # an at-rule's prelude is kept (in `sel`) to tell @supports from the others
+          mm_pre_char(Char.is_eq(c, '{'), q, sel, rules, c)
+        case MMAt{+q, +depth, +kf}:
           # as MAt: what came before a '{' (a selector) labels the block's
           # declarations ("@" alone would reach every element)
-          Bool.pick(St, Char.is_eq(c, '{'), St{MMAt{q, U32.add(depth, 1)}, body, Nil{}, rules},
+          Bool.pick(St, Char.is_eq(c, '{'), St{MMAt{q, U32.add(depth, 1), kf}, body, Nil{}, rules},
             Bool.pick(St, Char.is_eq(c, '}'),
-              St{Bool.pick(M, U32.is_eq(depth, 1), MMSel{q}, MMAt{q, U32.sub(depth, 1)}), Nil{}, Nil{},
-                at_rule(U32.is_eq(depth, 1), guard_at(q, at_label("", sel)), body, rules)},
-              St{MMAt{q, depth}, sel, c <> body, rules}))
+              St{Bool.pick(M, U32.is_eq(depth, 1), MMSel{q}, MMAt{q, U32.sub(depth, 1), kf}), Nil{}, Nil{},
+                at_rule(U32.is_eq(depth, 1), guard_at(q, at_label(kf, sel)), body, rules)},
+              St{MMAt{q, depth, kf}, sel, c <> body, rules}))
         case MAt{+depth, +kf}:
           # '{' starts a nested block (what came before it, kept in `sel`,
           # was a selector or an at-rule prelude, not declarations); '}'
