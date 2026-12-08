@@ -30,3 +30,21 @@ is a new version.
   ECDSA in strict DER, RSA verification; its laws ship with it. Not audited.
 - element-x509 0.1.0.0, element-tls13 0.1.0.0, element-http 0.1.0.0: first
   versions; each README states what it does not check. Not audited.
+
+## 2026-12-08
+
+- element-math 0.1.0.1: a number's shortest decimal digits made in one pass,
+  an integer power without a quadratic product, a limb list's high zeros
+  dropped in one pass. Same answers.
+- element-rfc3986 0.1.0.2: a path segment split in one pass. Same answers.
+- element-html 0.1.0.1: tables built as the HTML Standard's table modes
+  (a row with no tbody gets one, foster parenting), adjacent text one node, a
+  head `<template>` keeps its elements, scripts and sheets against the
+  document's base URL.
+- element-css-syntax 0.1.0.2: `@supports` conditions kept beside their rules
+  (U+0005, for the caller to decide), `@media` nested in a group kept.
+- element-http 0.1.1.0 (API change): `Http.Page` and `Visit` carry the
+  response's status; a 4xx or 5xx response with a body is a page (the
+  document the server sent), no longer an error; the Host header carries the
+  port when it is not the scheme's own (RFC 9110 7.2); a head line split in
+  one pass.
