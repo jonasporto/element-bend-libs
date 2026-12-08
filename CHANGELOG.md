@@ -48,3 +48,7 @@ is a new version.
   document the server sent), no longer an error; the Host header carries the
   port when it is not the scheme's own (RFC 9110 7.2); a head line split in
   one pass.
+- element-regexp 0.1.0.0: first version. The ECMAScript regex engine
+  (ECMA-262 22.2) with Unicode properties and case mapping generated from
+  V8's own answers, and a PCRE2-shaped API (`pcre.bend`: compile,
+  match_at, ovector, substring, substitute) whose tests are V8's answers.

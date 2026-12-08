@@ -7,6 +7,7 @@ specific to it. Each directory under `packages/` is one BendHub package.
 | Package | What it does | Native code |
 |---|---|---|
 | `element-html` | HTML parser after the WHATWG algorithm: the full tokenizer, tree construction reduced to what server-rendered pages need (no adoption agency, foster parenting, `<template>` or foreign content yet), entities, serialization | none |
+| `element-regexp` | ECMAScript regexes (lookbehind, backreferences, named groups, `\p{...}`) as V8 matches them, with a PCRE2-shaped API | none |
 | `element-css-syntax` | A style sheet split into rules and declarations (CSS Syntax 3) | none |
 | `element-rfc3986` | URLs as RFC 3986: parse, resolve, remove dot segments | none |
 | `element-tls13` | TLS 1.3 client (and TLS 1.2), a pure state machine | none |
