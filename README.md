@@ -4,30 +4,41 @@ Libraries for [Bend 2](https://github.com/bendlang/bend), written while
 building Element, a browser engine for AI agents, and kept free of anything
 specific to it. Each directory under `packages/` is one BendHub package.
 
-| Package | What it does | Native code |
-|---|---|---|
-| `element-html` | HTML parser after the WHATWG algorithm: the full tokenizer, tree construction reduced to what server-rendered pages need (no adoption agency, foster parenting, `<template>` or foreign content yet), entities, serialization | none |
-| `element-regexp` | ECMAScript regexes (lookbehind, backreferences, named groups, `\p{...}`) as V8 matches them, with a PCRE2-shaped API | none |
-| `element-css-syntax` | A style sheet split into rules and declarations (CSS Syntax 3) | none |
-| `element-rfc3986` | URLs as RFC 3986: parse, resolve, remove dot segments | none |
-| `element-tls13` | TLS 1.3 client (and TLS 1.2), a pure state machine | none |
-| `element-x509` | X.509: PEM, parsing, host names, validity, path building | none |
-| `element-asn1` | DER reading (X.690) | none |
-| `element-crypto` | SHA-1/2, HMAC/HKDF, AES-128-GCM, ChaCha20-Poly1305, X25519, P-256, RSA verification | none |
-| `element-math` | Big naturals (Montgomery), binary64 in software, correctly rounded elementary functions | none |
-| `element-ints` | Signed 32-bit helpers on `U32` | none |
-| `element-text` | UTF-8 (WHATWG decoder), Latin-1, charset sniffing, base64, JSON | none |
-| `element-compress` | DEFLATE inflate, zlib and gzip framing, CRC-32, Adler-32 | none |
-| `element-image` | PNG encoder for 8-bit RGB | none |
-| `element-hostio` | Host effects Base lacks: arguments, binary output, wall clock, loopback listener | C and JS, host IO only |
-| `element-http` | HTTP/1.1 client over TCP and TLS: chunked, gzip, redirects, cookies, DNS | C and JS, DNS only |
+| Package (on BendHub) | Latest | What it does | Native code |
+|---|---|---|---|
+| [`element-html`](https://hub.bend-lang.com/n/element-html) | `0.1.0.1` | HTML parser after the WHATWG algorithm: the full tokenizer, tree construction reduced to what server-rendered pages need (no adoption agency, foster parenting, `<template>` or foreign content yet), entities, serialization | none |
+| [`element-regexp`](https://hub.bend-lang.com/n/element-regexp) | `0.1.0.0` | ECMAScript regexes (lookbehind, backreferences, named groups, `\p{...}`) as V8 matches them, with a PCRE2-shaped API | none |
+| [`element-css-syntax`](https://hub.bend-lang.com/n/element-css-syntax) | `0.1.0.2` | A style sheet split into rules and declarations (CSS Syntax 3) | none |
+| [`element-rfc3986`](https://hub.bend-lang.com/n/element-rfc3986) | `0.1.0.2` | URLs as RFC 3986: parse, resolve, remove dot segments | none |
+| [`element-tls13`](https://hub.bend-lang.com/n/element-tls13) | `0.1.0.0` | TLS 1.3 client (and TLS 1.2), a pure state machine | none |
+| [`element-x509`](https://hub.bend-lang.com/n/element-x509) | `0.1.0.0` | X.509: PEM, parsing, host names, validity, path building | none |
+| [`element-asn1`](https://hub.bend-lang.com/n/element-asn1) | `0.1.0.0` | DER reading (X.690) | none |
+| [`element-crypto`](https://hub.bend-lang.com/n/element-crypto) | `0.1.0.0` | SHA-1/2, HMAC/HKDF, AES-128-GCM, ChaCha20-Poly1305, X25519, P-256, RSA verification | none |
+| [`element-math`](https://hub.bend-lang.com/n/element-math) | `0.1.0.1` | Big naturals (Montgomery), binary64 in software, correctly rounded elementary functions | none |
+| [`element-ints`](https://hub.bend-lang.com/n/element-ints) | `0.1.0.0` | Signed 32-bit helpers on `U32` | none |
+| [`element-text`](https://hub.bend-lang.com/n/element-text) | `0.1.0.0` | UTF-8 (WHATWG decoder), Latin-1, charset sniffing, base64, JSON | none |
+| [`element-compress`](https://hub.bend-lang.com/n/element-compress) | `0.1.0.1` | DEFLATE inflate, zlib and gzip framing, CRC-32, Adler-32 | none |
+| [`element-image`](https://hub.bend-lang.com/n/element-image) | `0.1.0.1` | PNG encoder for 8-bit RGB | none |
+| [`element-hostio`](https://hub.bend-lang.com/n/element-hostio) | `0.1.0.0` | Host effects Base lacks: arguments, binary output, wall clock, loopback listener | C and JS, host IO only |
+| [`element-http`](https://hub.bend-lang.com/n/element-http) | `0.1.1.0` | HTTP/1.1 client over TCP and TLS: chunked, gzip, redirects, cookies, DNS | C and JS, DNS only |
+
+## Install
+
+There is no install step. Every package is on
+[BendHub](https://hub.bend-lang.com/packages); a Bend 2 program imports a
+module by package name and version, and `bend` fetches it (and what it
+imports) on first use:
 
 ```bend
-import element-html@0.1.0.0/parse.bend as Parse
+import element-html@0.1.0.1/parse.bend as Parse
+import element-regexp@0.1.0.0/pcre.bend as Pcre
 ```
 
-Import the module you use (`parse.bend`, `utf8.bend`, `url.bend`, ...):
-`package.bend` only gathers a package's modules for the hub.
+Import the module you use (`parse.bend`, `utf8.bend`, `url.bend`, `pcre.bend`,
+...): `package.bend` only gathers a package's modules for the hub. A name and
+version (or the version's hash, printed when it was published) always gets the
+same files. To read or vendor the code, this repository has every package
+under `packages/`, as published.
 
 ## How they are checked
 
