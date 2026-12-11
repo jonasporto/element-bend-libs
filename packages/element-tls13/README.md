@@ -3,7 +3,7 @@
 A TLS 1.3 client (and TLS 1.2 for older servers) as a pure state machine, sans-IO.
 
 ```bend
-import element-tls13@0.1.0.0/client.bend as Client
+import element-tls13@0.1.0.1/client.bend as Client
 ```
 
 Import the module you use: `package.bend` only gathers the modules for the
@@ -20,8 +20,8 @@ anything specific to it.
 
 ## Depends on
 
-- `element-crypto@0.1.0.0`
-- `element-x509@0.1.0.0`
+- `element-crypto@0.1.0.1`
+- `element-x509@0.1.0.1`
 
 ## Native code
 

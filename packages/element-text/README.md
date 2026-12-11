@@ -3,7 +3,7 @@
 UTF-8 decoding with U+FFFD recovery, Latin-1, charset sniffing, base64, JSON.
 
 ```bend
-import element-text@0.1.0.0/utf8.bend as Utf8
+import element-text@0.1.0.1/utf8.bend as Utf8
 ```
 
 Import the module you use: `package.bend` only gathers the modules for the
@@ -17,6 +17,7 @@ anything specific to it.
 - `utf8.bend`
 - `base64.bend`
 - `json.bend`
+- `eq.bend`
 
 ## Depends on
 

@@ -1,9 +1,9 @@
 import Base
-import element-crypto@0.1.0.0/suite.bend as Suite
-import element-crypto@0.1.0.0/hmac.bend as Hmac
-import element-crypto@0.1.0.0/sha256.bend as Sha256
-import element-crypto@0.1.0.0/poly1305.bend as Poly
-import element-crypto@0.1.0.0/gcm.bend as Gcm
+import element-crypto@0.1.0.1/suite.bend as Suite
+import element-crypto@0.1.0.1/hmac.bend as Hmac
+import element-crypto@0.1.0.1/sha256.bend as Sha256
+import element-crypto@0.1.0.1/poly1305.bend as Poly
+import element-crypto@0.1.0.1/gcm.bend as Gcm
 import ./tls13.bend as T
 
 # TLS 1.2 (RFC 5246), the pure half, for servers that do not speak TLS 1.3:

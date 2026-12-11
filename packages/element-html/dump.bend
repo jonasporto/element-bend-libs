@@ -1,4 +1,5 @@
 import Base
+import element-text@0.1.0.1/eq.bend as StrEq
 import ./dom.bend as Dom
 import ./parse.bend as Parse
 
@@ -58,7 +59,7 @@ def nodes(xs: List<&2, Dom.Node>, +d: Nat, +pend: String) -> String:
         case Dom.TextNode{content, tnid}:
           nodes(t, d, pend ++ content)
         case Dom.Element{+tag, +attrs, children}:
-          +tpl = String.eq(tag, "template")
+          +tpl = StrEq.eq(tag, "template")
           # a comment is one line, <!-- data --> (it has no children)
           flush(pend, d) ++ "| " ++ indent(d) ++ Bool.pick(String, Dom.is_comment(tag), "<!-- " ++ Dom.attr(Dom.Element{tag, attrs, Nil{}}, "data") ++ " -->\n",
             "<" ++ tag ++ ">\n" ++

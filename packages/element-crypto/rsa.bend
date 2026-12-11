@@ -1,5 +1,5 @@
 import Base
-import element-math@0.1.0.0/big.bend as Big
+import element-math@0.1.0.1/big.bend as Big
 import ./hash.bend as Hash
 
 # RSA signature verification (RFC 8017): RSASSA-PKCS1-v1_5 (8.2.2), used by

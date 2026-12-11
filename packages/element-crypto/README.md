@@ -3,7 +3,7 @@
 SHA-1/2, HMAC, HKDF, AES-128-GCM, ChaCha20-Poly1305, X25519, P-256 ECDH, ECDSA and RSA verification.
 
 ```bend
-import element-crypto@0.1.0.0/hash.bend as Hash
+import element-crypto@0.1.0.1/hash.bend as Hash
 ```
 
 Import the module you use: `package.bend` only gathers the modules for the
@@ -40,7 +40,7 @@ anything specific to it.
 
 ## Depends on
 
-- `element-math@0.1.0.0`
+- `element-math@0.1.0.1`
 
 ## Native code
 

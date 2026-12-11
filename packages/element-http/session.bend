@@ -1,6 +1,6 @@
 import Base
 import ./cookie.bend as Ck
-import element-text@0.1.0.0/json.bend as Json
+import element-text@0.1.0.1/json.bend as Json
 
 # A browser session exported as JSON into a cookie jar. Accepts the
 # chrome.cookies shape a browser extension exports (name, value, domain,

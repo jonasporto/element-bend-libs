@@ -1,11 +1,11 @@
 import Base
-import element-crypto@0.1.0.0/suite.bend as Suite
+import element-crypto@0.1.0.1/suite.bend as Suite
 import ./tls13.bend as T
 import ./tls12.bend as T12
-import element-crypto@0.1.0.0/x25519.bend as X
-import element-crypto@0.1.0.0/ecdh.bend as Ecdh
-import element-crypto@0.1.0.0/poly1305.bend as Poly
-import element-x509@0.1.0.0/cert.bend as X509
+import element-crypto@0.1.0.1/x25519.bend as X
+import element-crypto@0.1.0.1/ecdh.bend as Ecdh
+import element-crypto@0.1.0.1/poly1305.bend as Poly
+import element-x509@0.1.0.1/cert.bend as X509
 
 # A TLS 1.3 client, with TLS 1.2 for servers that speak nothing newer, as a
 # pure state machine ("sans-IO"): `start` gives the

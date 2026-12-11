@@ -63,3 +63,29 @@ is a new version.
 - element-raster 0.1.0.0: first version. A 2D rasterizer with Chrome's
   antialiasing rules and a Cairo-shaped API (`draw.bend`); 60 cases checked
   against Chrome's pixels. Imports element-font 0.1.0.0.
+
+## 2026-12-11
+
+- element-text 0.1.0.1: the JSON reader checked against JSONTestSuite (318
+  of 318): it refuses what RFC 8259 does not allow, which it used to accept
+  (`[True]`, `[1,]`, `01`, raw control characters, unknown escapes, a second
+  top-level value, a key that is not a string, a bracket of the other kind),
+  and JSON's whitespace is space, tab, LF and CR only. New `eq.bend`: string
+  equality through `String.order`, which Bend's C emit turns into a direct
+  loop (Base's `String.eq` is no longer one since Bend 2.0.41,
+  bendlang/bend#2391).
+- element-css-syntax 0.1.0.3: checked against css-parsing-tests: `!important`
+  is read only at a declaration's end (`content:"Hi!"` was cut at the `!`),
+  a declaration's name must be an identifier, an at-rule inside a declaration
+  list ends with its block, a `;` inside braces does not end a declaration,
+  and comments are removed before the name is read.
+- element-html 0.1.0.2: tag names compared through element-text's
+  `eq.bend` (faster on Bend 2.0.41's C). Same answers.
+- element-regexp 0.1.0.1: the README's example imports `pcre.bend`. Code
+  unchanged.
+- element-crypto 0.1.0.1 (imports element-math 0.1.0.1), element-x509
+  0.1.0.1, element-tls13 0.1.0.1, element-http 0.1.1.1: each imports the
+  current versions of the packages it uses (element-math 0.1.0.1,
+  element-text 0.1.0.1 and the versions above). Code unchanged.
+- Every package checked on Bend 2.0.41: its laws, where it has them, all
+  prove.

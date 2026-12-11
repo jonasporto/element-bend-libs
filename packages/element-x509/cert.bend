@@ -1,9 +1,9 @@
 import Base
 import element-asn1@0.1.0.0/der.bend as Der
-import element-math@0.1.0.0/big.bend as Big
-import element-crypto@0.1.0.0/hash.bend as Hash
-import element-crypto@0.1.0.0/rsa.bend as Rsa
-import element-crypto@0.1.0.0/ecdsa.bend as Ecdsa
+import element-math@0.1.0.1/big.bend as Big
+import element-crypto@0.1.0.1/hash.bend as Hash
+import element-crypto@0.1.0.1/rsa.bend as Rsa
+import element-crypto@0.1.0.1/ecdsa.bend as Ecdsa
 
 # X.509 certificates (RFC 5280) for TLS server authentication: parsing,
 # signature checks (RSA PKCS #1 v1.5, ECDSA P-256/P-384 with SHA-2), host

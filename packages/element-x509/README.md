@@ -3,7 +3,7 @@
 X.509 certificates: PEM, parsing, host names, validity, path building to a root.
 
 ```bend
-import element-x509@0.1.0.0/cert.bend as Cert
+import element-x509@0.1.0.1/cert.bend as Cert
 ```
 
 Import the module you use: `package.bend` only gathers the modules for the
@@ -20,9 +20,9 @@ anything specific to it.
 ## Depends on
 
 - `element-asn1@0.1.0.0`
-- `element-crypto@0.1.0.0`
-- `element-math@0.1.0.0`
-- `element-text@0.1.0.0`
+- `element-crypto@0.1.0.1`
+- `element-math@0.1.0.1`
+- `element-text@0.1.0.1`
 
 ## Native code
 

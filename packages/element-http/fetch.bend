@@ -2,7 +2,7 @@ import Base
 import ./sock.bend as Sock
 import element-rfc3986@0.1.0.2/url.bend as Url
 import ./http.bend as Http
-import element-text@0.1.0.0/utf8.bend as U
+import element-text@0.1.0.1/utf8.bend as U
 import ./io.bend as Tls
 import ./cookie.bend as Ck
 

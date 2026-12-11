@@ -198,9 +198,15 @@ def before_bang(s: String) -> String:
       Bool.pick(String, Char.is_eq(h, '!'), SNil{}, SCon{h, before_bang(t)})
 
 
-# "red !important" -> "red"
+# "red !important" -> "red": a trailing `!` and `important` (any case,
+# whitespace between) only, as CSS Syntax 3 (5.4.6) reads them. Everything
+# from the first '!' was dropped: `z:x!` read "x", `content:"Hi!"` read `"Hi`.
 def drop_important(+v: String) -> String:
-  trim(before_bang(v))
+  +t = trim(v)
+  +n = String.length(t)
+  +head = trim(String.take(t, Nat.sub(n, 9n)))
+  +bang = String.ends_with(String.to_lower(t), "important") && String.ends_with(head, "!")
+  Bool.pick(String, bang, trim(String.take(head, Nat.sub(String.length(head), 1n))), t)
 
 
 def after_colon(s: String) -> String:
@@ -211,14 +217,73 @@ def after_colon(s: String) -> String:
       Bool.pick(String, Char.is_eq(h, ':'), t, after_colon(t))
 
 
+def name_char(+c: Char) -> Bool:
+  Char.is_alpha(c) || Char.is_digit(c) || Char.is_eq(c, '-') || Char.is_eq(c, '_') || Char.is_eq(c, '\\') || (Char.to_u32(c) >= 128 : U32)
+
+def all_name(s: String, +ok: Bool) -> Bool:
+  match s:
+    case SNil{}:
+      ok
+    case SCon{+c, t}:
+      all_name(t, ok && name_char(c))
+
+# A declaration's name is an identifier (CSS Syntax 3, 5.4.6): `c+`, `#foo`,
+# `.foo`, `@foo`, `foo*` and `}} a` were properties. Not a digit first, nor
+# '-' and a digit; `--x` is one.
+def head_digit(s: String) -> Bool:
+  match s:
+    case SNil{}:
+      False{}
+    case SCon{c, t}:
+      Char.is_digit(c)
+
+def is_name(+n: String) -> Bool:
+  +d1 = head_digit(n)
+  +minus_d = String.starts_with(n, "-") && head_digit(String.drop(n, 1n))
+  Bool.not(String.is_empty(n)) && Bool.not(String.eq(n, "-")) && all_name(n, True{}) && Bool.not(d1) && Bool.not(minus_d)
+
+# What follows an at-rule's {} block in a piece of a declaration list (CSS
+# Syntax 3, 5.4.5: an at-rule ends at ';' or at the end of its block), ""
+# when it has no block. One fold: `depth` of braces, `past` once the first
+# block closed; `out` (reversed) what came after it.
+def after_block_go(s: String, +depth: U32, +past: Bool, +out: List<&2, Char>) -> List<&2, Char>:
+  match s:
+    case SNil{}:
+      out
+    case SCon{+c, t}:
+      +open = Bool.not(past) && Char.is_eq(c, '{')
+      +close = Bool.not(past) && Char.is_eq(c, '}') && (depth > 0 : U32)
+      +ends = close && U32.is_eq(depth, 1)
+      after_block_go(t,
+        Bool.pick(U32, open, (depth + 1 : U32), Bool.pick(U32, close, (depth - 1 : U32), depth)),
+        past || ends,
+        Bool.pick(List<&2, Char>, past, c <> out, out))
+
+# A piece that starts with an at-keyword (`@media screen { div{;}} a:b`) is
+# the at-rule and, after its block, the next declaration: the at-rule's block
+# swallowed `a:b`. `@` and a space is no at-keyword; the piece is invalid.
+def head_name(s: String) -> Bool:
+  match s:
+    case SNil{}:
+      False{}
+    case SCon{+c, t}:
+      name_char(c) && Bool.not(Char.is_digit(c))
+
+def at_rest(+d: String) -> String:
+  +t = trim(d)
+  +at = String.starts_with(t, "@") && head_name(String.drop(t, 1n))
+  Bool.pick(String, at, rev_str(after_block_go(t, 0, False{}, Nil{})), t)
+
 def decls_of(xs: List<&2, String>) -> List<&2, Decl>:
   match xs:
     case Nil{}:
       Nil{}
-    case Con{+d, t}:
+    case Con{+d0, t}:
+      +d = at_rest(d0)
+      +name = trim(before_colon(d))
       List.append(&2, Decl,
-        Bool.pick(List<&2, Decl>, has_colon(d),
-          [Decl{String.to_lower(trim(before_colon(d))), drop_important(after_colon(d))}], Nil{}),
+        Bool.pick(List<&2, Decl>, has_colon(d) && is_name(name),
+          [Decl{String.to_lower(name), drop_important(after_colon(d))}], Nil{}),
         decls_of(t))
 
 
@@ -232,7 +297,8 @@ def split_out(cut: Bool, +cur: List<&2, Char>, +out: List<&2, String>) -> List<&
     case False{}:
       out
 
-# Split at every `sep` outside parentheses and quotes. `q` is the open quote
+# Split at every `sep` outside parentheses, braces and quotes (a ';' in an
+# at-rule's {} block does not end a declaration). `q` is the open quote
 # character's code, 0 when outside a string. `esc`: the char before was a
 # backslash, so this one is text: Tailwind's `.shadow-\[0_0_0_1px_x\,0_0_0_3px_y\]`
 # is one selector, and a cut at its escaped comma made two no engine reads
@@ -248,7 +314,7 @@ def split_go(s: String, +sep: Char, +paren: U32, +q: U32, +esc: Bool, +cur: List
       +quote = Char.is_eq(c, '"') || Char.is_eq(c, '\'')
       +cut = live && Char.is_eq(c, sep) && U32.is_zero(paren) && U32.is_zero(q)
       +p2 = Bool.pick(U32, Bool.not(U32.is_zero(q)), paren,
-          Bool.pick(U32, Char.is_eq(c, '('), (paren + 1 : U32), Bool.pick(U32, Char.is_eq(c, ')') && (paren > 0 : U32), (paren - 1 : U32), paren)))
+          Bool.pick(U32, Char.is_eq(c, '(') || Char.is_eq(c, '{'), (paren + 1 : U32), Bool.pick(U32, (Char.is_eq(c, ')') || Char.is_eq(c, '}')) && (paren > 0 : U32), (paren - 1 : U32), paren)))
       +q2 = Bool.pick(U32, U32.is_zero(q), Bool.pick(U32, quote, code, 0), Bool.pick(U32, U32.is_eq(q, code), 0, q))
       split_go(
         t, sep,
@@ -264,15 +330,43 @@ def split(+s: String, +sep: Char) -> List<&2, String>:
   split_go(s, sep, 0, 0, False{}, Nil{}, Nil{})
 
 
-def declarations(+text: String) -> List<&2, Decl>:
+# The declarations of a block's text whose comments are already removed.
+def decls_in(+text: String) -> List<&2, Decl>:
   decls_of(split(text, ';'))
+
+# The declarations of a block's text (a style attribute, a rule's body).
+# Its comments are removed first: `/**/ foo: x` was a property "/**/ foo".
+def declarations(+text: String) -> List<&2, Decl>:
+  decls_in(strip_comments(text))
+
+# A top-level selector without the <!-- and --> before it: a sheet ignores
+# them between rules (CSS Syntax 3, 5.4.1, legacy HTML comments around a
+# <style>'s text): `<!-- a{...}` was a rule for "<!-- a", which no element
+# matches. `fuel` bounds the walk; `more`: one was just dropped.
+def cdo_len(+s: String) -> Nat:
+  Bool.pick(Nat, String.starts_with(s, "<!--"), 4n, Bool.pick(Nat, String.starts_with(s, "-->"), 3n, 0n))
+
+def no_cdo_go(fuel: Nat, more: Bool, +s: String) -> String:
+  match fuel:
+    case 0n:
+      s
+    case 1n+f:
+      match more:
+        case False{}:
+          s
+        case True{}:
+          +k = cdo_len(s)
+          no_cdo_go(f, Bool.not(Nat.is_eq(k, 0n)), trim(String.drop(s, k)))
+
+def no_cdo(+s: String) -> String:
+  no_cdo_go(String.length(s), True{}, s)
 
 
 # A rule inside @media closes as its selector guarded by the query.
 def close_mrule(done: Bool, +q: String, +sel: List<&2, Char>, +body: List<&2, Char>, +rules: List<&2, Rule>, +c: Char) -> St:
   match done:
     case True{}:
-      St{MMSel{q}, Nil{}, Nil{}, Rule{"@media " ++ q ++ media_sep() ++ trim(rev_str(sel)), declarations(rev_str(body))} <> rules}
+      St{MMSel{q}, Nil{}, Nil{}, Rule{"@media " ++ q ++ media_sep() ++ trim(rev_str(sel)), decls_in(rev_str(body))} <> rules}
     case False{}:
       St{Bool.pick(M, Char.is_eq(c, '"') || Char.is_eq(c, '\''), MMStr{q, c}, MMDecl{q}), sel, c <> body, rules}
 
@@ -282,7 +376,7 @@ def close_mrule(done: Bool, +q: String, +sel: List<&2, Char>, +body: List<&2, Ch
 def close_rule(done: Bool, +sel: List<&2, Char>, +body: List<&2, Char>, +rules: List<&2, Rule>, +c: Char) -> St:
   match done:
     case True{}:
-      St{MSel{}, Nil{}, Nil{}, Rule{trim(rev_str(sel)), declarations(rev_str(body))} <> rules}
+      St{MSel{}, Nil{}, Nil{}, Rule{no_cdo(trim(rev_str(sel))), decls_in(rev_str(body))} <> rules}
     case False{}:
       St{Bool.pick(M, Char.is_eq(c, '"') || Char.is_eq(c, '\''), MStr{c}, MDecl{}), sel, c <> body, rules}
 
@@ -302,7 +396,7 @@ def at_rule(outer: Bool, +label: String, +body: List<&2, Char>, +rules: List<&2,
     case True{}:
       rules
     case False{}:
-      Rule{label, declarations(rev_str(body))} <> rules
+      Rule{label, decls_in(rev_str(body))} <> rules
 
 # What a nested block of a skipped at-rule may reach, for a reader to match:
 # "@kf:NAME" for a keyframe of @keyframes NAME (it applies only through an
@@ -660,10 +754,42 @@ def go(s: String, +st: St) -> St:
     case SCon{+c, t}:
       go(t, step(st, c))
 
-def rules_of(st: St) -> List<&2, Rule>:
+def st_rules(st: St) -> List<&2, Rule>:
   match st:
     case St{mode, sel, body, rules}:
-      List.reverse(&2, Rule, rules)
+      rules
+
+# The end of the sheet closes a style rule still open (CSS Syntax 3: a
+# block's end of file is a parse error, the rule is kept): `a { color: red`
+# was dropped, the last rule of a sheet cut short.
+def rules_of(st: St) -> List<&2, Rule>:
+  match st:
+    case St{mode, +sel, +body, +rules}:
+      match mode:
+        case MDecl{}:
+          List.reverse(&2, Rule, st_rules(close_rule(True{}, sel, body, rules, ' ')))
+        case MStr{q}:
+          List.reverse(&2, Rule, st_rules(close_rule(True{}, sel, body, rules, ' ')))
+        case MEsc{q}:
+          List.reverse(&2, Rule, st_rules(close_rule(True{}, sel, body, rules, ' ')))
+        case MMDecl{q}:
+          List.reverse(&2, Rule, st_rules(close_mrule(True{}, q, sel, body, rules, ' ')))
+        case MMStr{q, quote}:
+          List.reverse(&2, Rule, st_rules(close_mrule(True{}, q, sel, body, rules, ' ')))
+        case MMEsc{q, quote}:
+          List.reverse(&2, Rule, st_rules(close_mrule(True{}, q, sel, body, rules, ' ')))
+        case MSel{}:
+          List.reverse(&2, Rule, rules)
+        case MPre{}:
+          List.reverse(&2, Rule, rules)
+        case MAt{depth, kf}:
+          List.reverse(&2, Rule, rules)
+        case MMSel{q}:
+          List.reverse(&2, Rule, rules)
+        case MMPre{q}:
+          List.reverse(&2, Rule, rules)
+        case MMAt{q, depth, kf}:
+          List.reverse(&2, Rule, rules)
 
 # The style rules of a sheet, in order.
 def parse(s: String) -> List<&2, Rule>:

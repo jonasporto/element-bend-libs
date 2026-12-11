@@ -1,4 +1,5 @@
 import Base
+import element-text@0.1.0.1/eq.bend as StrEq
 import ./dom.bend as Dom
 import ./entities.bend as Ent
 
@@ -51,7 +52,7 @@ def is_ws(+c: Char) -> Bool:
   Char.is_space(c)
 
 def is_raw(+name: String) -> Bool:
-  String.eq(name, "script") || String.eq(name, "style") || String.eq(name, "title") || String.eq(name, "textarea")
+  StrEq.eq(name, "script") || StrEq.eq(name, "style") || StrEq.eq(name, "title") || StrEq.eq(name, "textarea")
 
 def tag_name(t: Tag) -> String:
   match t:
@@ -129,12 +130,12 @@ def raw_tok(+cs: List<&2, Char>, +tag: String) -> List<&2, Tok>:
     case Nil{}:
       Nil{}
     case Con{h, t}:
-      +rc = String.eq(tag, "title") || String.eq(tag, "textarea")
+      +rc = StrEq.eq(tag, "title") || StrEq.eq(tag, "textarea")
       [TText{nuls(Bool.pick(String, rc, Ent.decode(str(Con{h, t})), str(Con{h, t})), True{})}]
 
 # Does the reversed text end with "</" + tag (any case)? `rev` is newest first.
 def ends_with_close(+rev: List<&2, Char>, +tag: String) -> Bool:
-  String.eq(String.to_lower(str(List.take(&2, Char, rev, Nat.add(String.length(tag), 2n)))), "</" ++ tag)
+  StrEq.eq(String.to_lower(str(List.take(&2, Char, rev, Nat.add(String.length(tag), 2n)))), "</" ++ tag)
 
 # ---- comments --------------------------------------------------------------------
 # A comment ends at "-->"; "<!-->" and "<!--->" are empty ones (WHATWG

@@ -3,7 +3,7 @@
 ECMAScript regular expressions (lookbehind, backreferences, named groups, \p{...}) as V8 matches them, with a PCRE2-shaped API.
 
 ```bend
-import element-regexp@0.1.0.0/uprops.bend as Uprops
+import element-regexp@0.1.0.1/pcre.bend as Pcre
 ```
 
 Import the module you use: `package.bend` only gathers the modules for the

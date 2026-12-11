@@ -1,5 +1,5 @@
 import Base
-import element-math@0.1.0.0/big.bend as Big
+import element-math@0.1.0.1/big.bend as Big
 import ./hash.bend as Hash
 import ./hmac.bend as Hmac
 import ./ecp256.bend as E256

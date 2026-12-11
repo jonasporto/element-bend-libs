@@ -3,3 +3,4 @@ import Base
 import ./utf8.bend as Utf8
 import ./base64.bend as Base64
 import ./json.bend as Json
+import ./eq.bend as Eq

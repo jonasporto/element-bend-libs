@@ -1,4 +1,5 @@
 import Base
+import element-text@0.1.0.1/eq.bend as StrEq
 import ./dom.bend as Dom
 import ./tokenize.bend as Tk
 
@@ -46,7 +47,7 @@ def is_one_of(+s: String, xs: List<&2, String>) -> Bool:
     case Nil{}:
       False{}
     case Con{h, t}:
-      String.eq(s, h) || is_one_of(s, t)
+      StrEq.eq(s, h) || is_one_of(s, t)
 
 def void_tags() -> List<&2, String>:
   ["area", "base", "basefont", "bgsound", "br", "col", "embed", "frame", "hr", "img", "input", "keygen", "link", "meta", "param", "source", "track", "wbr"]
@@ -159,7 +160,7 @@ def foster_add(xs: List<&2, Frame>, +n: Dom.Node, +seen: Bool) -> List<&2, Frame
           add_kid(f, n) <> t
         case False{}:
           +tag = frame_tag(f)
-          Bool.pick(List<&2, Frame>, String.eq(tag, "template"), add_kid(f, n) <> t, f <> foster_add(t, n, String.eq(tag, "table")))
+          Bool.pick(List<&2, Frame>, StrEq.eq(tag, "template"), add_kid(f, n) <> t, f <> foster_add(t, n, StrEq.eq(tag, "table")))
 
 # where a closed frame's element goes: <head> (it was opened there), before
 # the table (a foster frame), or the frame below it. A match, not a pick: a
@@ -211,7 +212,7 @@ def open_in(xs: List<&2, Frame>, +name: String, +stop: List<&2, String>) -> Bool
     case Con{f, t}:
       match f:
         case Frame{+tag, attrs, kids, head, foster}:
-          String.eq(tag, name) || (Bool.not(is_one_of(tag, stop)) && open_in(t, name, stop))
+          StrEq.eq(tag, name) || (Bool.not(is_one_of(tag, stop)) && open_in(t, name, stop))
 
 # Pop frames until one named `name` has been popped (the caller checked it is
 # open). `top` says whether the top frame is `name`.
@@ -225,10 +226,10 @@ def close_go(fuel: Nat, +b: B, +name: String, top: Bool) -> B:
           pop1(b)
         case False{}:
           +b2 = pop1(b)
-          close_go(k, b2, name, String.eq(top_tag(stack_of(b2)), name))
+          close_go(k, b2, name, StrEq.eq(top_tag(stack_of(b2)), name))
 
 def close_to(+b: B, +name: String) -> B:
-  close_go(List.length(&2, Frame, stack_of(b)), b, name, String.eq(top_tag(stack_of(b)), name))
+  close_go(List.length(&2, Frame, stack_of(b)), b, name, StrEq.eq(top_tag(stack_of(b)), name))
 
 def close_if(open: Bool, +b: B, +name: String) -> B:
   match open:
@@ -259,16 +260,16 @@ def pop_when(yes: Bool, b: B) -> B:
       b
 
 def implied_closes(+b: B, +name: String) -> B:
-  +ddt = String.eq(name, "dd") || String.eq(name, "dt")
-  +cell = String.eq(name, "td") || String.eq(name, "th")
+  +ddt = StrEq.eq(name, "dd") || StrEq.eq(name, "dt")
+  +cell = StrEq.eq(name, "td") || StrEq.eq(name, "th")
   +b1 = close_when(is_one_of(name, closes_p()), b, "p", scope_tags())
-  +b2 = close_when(String.eq(name, "li"), b1, "li", ["ul", "ol", "button", "table", "td", "th", "body"])
+  +b2 = close_when(StrEq.eq(name, "li"), b1, "li", ["ul", "ol", "button", "table", "td", "th", "body"])
   +b3 = close_when(ddt, close_when(ddt, b2, "dd", ["dl", "button", "table", "body"]), "dt", ["dl", "button", "table", "body"])
   +b4 = pop_when(is_one_of(name, headings()) && is_one_of(top_tag(stack_of(b3)), headings()), b3)
-  +b5 = pop_when(String.eq(name, "option") && String.eq(top_tag(stack_of(b4)), "option"), b4)
-  +b6 = close_when(String.eq(name, "tr"), b5, "tr", ["table", "body"])
+  +b5 = pop_when(StrEq.eq(name, "option") && StrEq.eq(top_tag(stack_of(b4)), "option"), b4)
+  +b6 = close_when(StrEq.eq(name, "tr"), b5, "tr", ["table", "body"])
   +b7 = close_when(cell, close_when(cell, b6, "td", ["tr", "table", "body"]), "th", ["tr", "table", "body"])
-  close_when(String.eq(name, "a"), b7, "a", scope_tags())
+  close_when(StrEq.eq(name, "a"), b7, "a", scope_tags())
 
 def push(b: B, +f: Frame) -> B:
   match b:
@@ -297,7 +298,7 @@ def has_name(xs: List<&2, Dom.Attr>, +n: String) -> Bool:
     case Con{a, t}:
       match a:
         case Dom.Attr{k, v}:
-          String.eq(k, n) || has_name(t, n)
+          StrEq.eq(k, n) || has_name(t, n)
 
 def add_new(xs: List<&2, Dom.Attr>, +acc: List<&2, Dom.Attr>) -> List<&2, Dom.Attr>:
   match xs:
@@ -335,9 +336,9 @@ type SK is Data:
   SOpen{}
 
 def start_kind(+name: String, +in_body: Bool) -> SK:
-  Bool.pick(SK, String.eq(name, "html"), SHtml{},
-  Bool.pick(SK, String.eq(name, "head"), SIgnore{},
-    Bool.pick(SK, String.eq(name, "body"), SBody{},
+  Bool.pick(SK, StrEq.eq(name, "html"), SHtml{},
+  Bool.pick(SK, StrEq.eq(name, "head"), SIgnore{},
+    Bool.pick(SK, StrEq.eq(name, "body"), SBody{},
       Bool.pick(SK, Bool.not(in_body) && is_one_of(name, head_tags()) && is_one_of(name, void_tags()), SHeadVoid{},
         Bool.pick(SK, Bool.not(in_body) && is_one_of(name, head_tags()), SHeadOpen{},
           Bool.pick(SK, is_one_of(name, void_tags()), SVoid{}, SOpen{}))))))
@@ -376,7 +377,7 @@ def head_open(inside: Bool, +b: B, +name: String, +attrs: List<&2, Dom.Attr>) ->
       push(into_head(b), Frame{name, attrs, Nil{}, True{}, False{}})
 
 def above_body(+b: B) -> Bool:
-  Bool.not(String.eq(top_tag(stack_of(b)), "body"))
+  Bool.not(StrEq.eq(top_tag(stack_of(b)), "body"))
 
 def on_start(k: SK, +b: B, +name: String, +attrs: List<&2, Dom.Attr>) -> B:
   match k:
@@ -402,14 +403,14 @@ def on_start(k: SK, +b: B, +name: String, +attrs: List<&2, Dom.Attr>) -> B:
 # above it): 0 in body, 1 in table, 2 in table body, 3 in row, 4 in cell,
 # 5 in caption, 6 in column group, 7 in template; 99 decides nothing.
 def mode_of_tag(+t: String) -> U32:
-  Bool.pick(U32, String.eq(t, "td") || String.eq(t, "th"), 4,
-  Bool.pick(U32, String.eq(t, "tr"), 3,
-  Bool.pick(U32, String.eq(t, "tbody") || String.eq(t, "thead") || String.eq(t, "tfoot"), 2,
-  Bool.pick(U32, String.eq(t, "table"), 1,
-  Bool.pick(U32, String.eq(t, "caption"), 5,
-  Bool.pick(U32, String.eq(t, "colgroup"), 6,
-  Bool.pick(U32, String.eq(t, "template"), 7,
-  Bool.pick(U32, String.eq(t, "body"), 0, 99))))))))
+  Bool.pick(U32, StrEq.eq(t, "td") || StrEq.eq(t, "th"), 4,
+  Bool.pick(U32, StrEq.eq(t, "tr"), 3,
+  Bool.pick(U32, StrEq.eq(t, "tbody") || StrEq.eq(t, "thead") || StrEq.eq(t, "tfoot"), 2,
+  Bool.pick(U32, StrEq.eq(t, "table"), 1,
+  Bool.pick(U32, StrEq.eq(t, "caption"), 5,
+  Bool.pick(U32, StrEq.eq(t, "colgroup"), 6,
+  Bool.pick(U32, StrEq.eq(t, "template"), 7,
+  Bool.pick(U32, StrEq.eq(t, "body"), 0, 99))))))))
 
 # (done: the frame before this one decided, as m)
 def mode_go(xs: List<&2, Frame>, +done: Bool, +m: U32) -> U32:
@@ -442,7 +443,7 @@ def foster_now(+b: B) -> Bool:
 # current node is one of `stop`, never past the body or a template
 def at_ctx(+b: B, +stop: List<&2, String>) -> Bool:
   +t = top_tag(stack_of(b))
-  is_one_of(t, stop) || String.eq(t, "body") || String.eq(t, "template")
+  is_one_of(t, stop) || StrEq.eq(t, "body") || StrEq.eq(t, "template")
 
 def clear_go(fuel: Nat, +b: B, +stop: List<&2, String>, done: Bool) -> B:
   match fuel:
@@ -480,10 +481,10 @@ type TP is Data:
   TPTable{}
 
 def tp_of(+n: String) -> TP:
-  Bool.pick(TP, String.eq(n, "col"), TPCol{},
-  Bool.pick(TP, String.eq(n, "tr"), TPRow{},
-  Bool.pick(TP, String.eq(n, "td") || String.eq(n, "th"), TPCell{},
-  Bool.pick(TP, String.eq(n, "table"), TPTable{}, TPAlone{}))))
+  Bool.pick(TP, StrEq.eq(n, "col"), TPCol{},
+  Bool.pick(TP, StrEq.eq(n, "tr"), TPRow{},
+  Bool.pick(TP, StrEq.eq(n, "td") || StrEq.eq(n, "th"), TPCell{},
+  Bool.pick(TP, StrEq.eq(n, "table"), TPTable{}, TPAlone{}))))
 
 def table_part(k: TP, +b: B, +name: String, +attrs: List<&2, Dom.Attr>) -> B:
   match k:
@@ -493,11 +494,11 @@ def table_part(k: TP, +b: B, +name: String, +attrs: List<&2, Dom.Attr>) -> B:
       append(push(clear_to(b, ["table"]), open_frame("colgroup", Nil{})), Dom.Element{name, attrs, Nil{}})
     case TPRow{}:
       +b1 = clear_to(b, ["tbody", "thead", "tfoot", "table"])
-      push(push_if(String.eq(top_tag(stack_of(b1)), "table"), b1, "tbody"), open_frame(name, attrs))
+      push(push_if(StrEq.eq(top_tag(stack_of(b1)), "table"), b1, "tbody"), open_frame(name, attrs))
     case TPCell{}:
       +b1 = clear_to(b, ["tr", "tbody", "thead", "tfoot", "table"])
-      +b2 = push_if(String.eq(top_tag(stack_of(b1)), "table"), b1, "tbody")
-      push(push_if(Bool.not(String.eq(top_tag(stack_of(b2)), "tr")), b2, "tr"), open_frame(name, attrs))
+      +b2 = push_if(StrEq.eq(top_tag(stack_of(b1)), "table"), b1, "tbody")
+      push(push_if(Bool.not(StrEq.eq(top_tag(stack_of(b2)), "tr")), b2, "tr"), open_frame(name, attrs))
     case TPTable{}:
       # a table in a table closes the open one first
       push(close_if_open(b, "table", ["template", "html"]), open_frame(name, attrs))
@@ -530,7 +531,7 @@ type TS is Data:
   TSFoster{}
 
 def hidden_input(+name: String, +attrs: List<&2, Dom.Attr>) -> Bool:
-  String.eq(name, "input") && String.eq(String.to_lower(Dom.attr(Dom.Element{name, attrs, Nil{}}, "type")), "hidden")
+  StrEq.eq(name, "input") && StrEq.eq(String.to_lower(Dom.attr(Dom.Element{name, attrs, Nil{}}, "type")), "hidden")
 
 def ts_of(+m: U32, +b: B, +name: String, +attrs: List<&2, Dom.Attr>) -> TS:
   +tp = is_tpart(name)
@@ -543,10 +544,10 @@ def ts_of(+m: U32, +b: B, +name: String, +attrs: List<&2, Dom.Attr>) -> TS:
   +special = is_one_of(name, ["html", "head", "body"])
   Bool.pick(TS, special, TSNormal{},
   Bool.pick(TS, U32.is_zero(m) && tp, TSIgnore{},
-  Bool.pick(TS, tm && (tp || String.eq(name, "table")), TSPart{},
+  Bool.pick(TS, tm && (tp || StrEq.eq(name, "table")), TSPart{},
   Bool.pick(TS, U32.is_eq(m, 4) && tp, TSCellPart{},
   Bool.pick(TS, U32.is_eq(m, 5) && tp, TSCapPart{},
-  Bool.pick(TS, U32.is_eq(m, 6) && String.eq(name, "template"), TSHere{},
+  Bool.pick(TS, U32.is_eq(m, 6) && StrEq.eq(name, "template"), TSHere{},
   Bool.pick(TS, U32.is_eq(m, 6), TSCol{},
   Bool.pick(TS, tm && here && foster_now(b), TSHere{},
   Bool.pick(TS, tm && foster_now(b), TSFoster{}, TSNormal{})))))))))
@@ -564,7 +565,7 @@ def col_start(is_col: Bool, +b: B, +name: String, +attrs: List<&2, Dom.Attr>) ->
       append(b, Dom.Element{name, attrs, Nil{}})
     case False{}:
       # anything else closes the column group and goes on in the table
-      col_other(is_tpart(name) || String.eq(name, "table"), pop1(b), name, attrs)
+      col_other(is_tpart(name) || StrEq.eq(name, "table"), pop1(b), name, attrs)
 
 def here_start(void: Bool, +b: B, +name: String, +attrs: List<&2, Dom.Attr>) -> B:
   match void:
@@ -589,9 +590,9 @@ def table_start(k: TS, +b: B, +name: String, +attrs: List<&2, Dom.Attr>) -> B:
     case TSCapPart{}:
       table_part(tp_of(name), pop1(clear_to(b, ["caption"])), name, attrs)
     case TSCol{}:
-      col_start(String.eq(name, "col"), b, name, attrs)
+      col_start(StrEq.eq(name, "col"), b, name, attrs)
     case TSHere{}:
-      here_start(is_one_of(name, void_tags()) || String.eq(name, "form"), b, name, attrs)
+      here_start(is_one_of(name, void_tags()) || StrEq.eq(name, "form"), b, name, attrs)
     case TSFoster{}:
       foster_start(b, name, attrs, is_one_of(name, void_tags()))
 
@@ -615,26 +616,26 @@ type TE is Data:
   TEOther{}
 
 def te_of(+name: String) -> TE:
-  Bool.pick(TE, String.eq(name, "head"), TEHead{},
-  Bool.pick(TE, String.eq(name, "html") || String.eq(name, "body"), TEHtml{},
-  Bool.pick(TE, String.eq(name, "br"), TEBr{},
+  Bool.pick(TE, StrEq.eq(name, "head"), TEHead{},
+  Bool.pick(TE, StrEq.eq(name, "html") || StrEq.eq(name, "body"), TEHtml{},
+  Bool.pick(TE, StrEq.eq(name, "br"), TEBr{},
   Bool.pick(TE, is_one_of(name, ["table", "tbody", "thead", "tfoot", "tr", "td", "th", "caption"]), TEPart{},
-  Bool.pick(TE, String.eq(name, "colgroup"), TEColgroup{},
-  Bool.pick(TE, String.eq(name, "col"), TECol{}, TEOther{}))))))
+  Bool.pick(TE, StrEq.eq(name, "colgroup"), TEColgroup{},
+  Bool.pick(TE, StrEq.eq(name, "col"), TECol{}, TEOther{}))))))
 
 def end_go(k: TE, +b: B, +name: String) -> B:
   match k:
     case TEHead{}:
       Bool.pick(B, U32.is_eq(cm_of(b), 1), set_cm(b, 4), b)
     case TEHtml{}:
-      +tm = in_table_mode(mode_of(b)) || String.eq(top_tag(stack_of(b)), "colgroup")
+      +tm = in_table_mode(mode_of(b)) || StrEq.eq(top_tag(stack_of(b)), "colgroup")
       Bool.pick(B, U32.is_eq(cm_of(b), 2) && Bool.not(tm), set_cm(b, 3), b)
     case TEBr{}:
       append(b, Dom.Element{"br", Nil{}, Nil{}})
     case TEPart{}:
       close_if_open(b, name, ["template", "html"])
     case TEColgroup{}:
-      pop_when(String.eq(top_tag(stack_of(b)), "colgroup"), b)
+      pop_when(StrEq.eq(top_tag(stack_of(b)), "colgroup"), b)
     case TECol{}:
       b
     case TEOther{}:
@@ -650,8 +651,8 @@ def after_text(+b: B, +s: String) -> B:
   Bool.pick(B, U32.is_eq(cm_of(b), 3) && Bool.not(is_ws_text(s)), set_cm(b, 2), b)
 
 def text_in(+b: B, +s: String) -> B:
-  Bool.pick(B, Bool.not(in_body_of(b)) && is_ws_text(s) && String.eq(top_tag(stack_of(b)), "body"), b,
-    Bool.pick(B, String.eq(top_tag(stack_of(b)), "body") && Bool.not(in_body_of(b)), append(enter_body(b), Dom.TextNode{s, 0}),
+  Bool.pick(B, Bool.not(in_body_of(b)) && is_ws_text(s) && StrEq.eq(top_tag(stack_of(b)), "body"), b,
+    Bool.pick(B, StrEq.eq(top_tag(stack_of(b)), "body") && Bool.not(in_body_of(b)), append(enter_body(b), Dom.TextNode{s, 0}),
       append(b, Dom.TextNode{s, 0})))
 
 # A newline right after <pre>, <listing> or <textarea>'s start tag is not
@@ -665,7 +666,7 @@ def frame_fresh(xs: List<&2, Frame>) -> Bool:
     case Con{f, t}:
       match f:
         case Frame{+tag, attrs, kids, head, foster}:
-          List.is_empty(&2, Dom.Node, kids) && (String.eq(tag, "pre") || String.eq(tag, "listing") || String.eq(tag, "textarea"))
+          List.is_empty(&2, Dom.Node, kids) && (StrEq.eq(tag, "pre") || StrEq.eq(tag, "listing") || StrEq.eq(tag, "textarea"))
 
 def lf_dropped(drop: Bool, +s: String) -> String:
   match drop:
@@ -702,7 +703,7 @@ def on_text(+b: B, +s0: String) -> B:
   +m = mode_of(b)
   +ws = is_ws_text(s)
   +tt = in_table_mode(m) && foster_now(b) && Bool.not(ws)
-  +cg = U32.is_eq(m, 6) && String.eq(top_tag(stack_of(b)), "colgroup") && Bool.not(ws)
+  +cg = U32.is_eq(m, 6) && StrEq.eq(top_tag(stack_of(b)), "colgroup") && Bool.not(ws)
   text_go(Bool.pick(TX, String.is_empty(s), TXNone{}, Bool.pick(TX, tt, TXFoster{}, Bool.pick(TX, cg, TXColgroup{}, TXBody{}))), b, s)
 
 # A comment goes where the parser is (see cm): the open element in body,
@@ -715,7 +716,7 @@ def on_comment(+b: B, +s: String) -> B:
   +cm = cm_of(b)
   # in head, an open head element (noscript...) takes it; else head does
   Bool.pick(B, U32.is_eq(cm, 2), append(b, node),
-    Bool.pick(B, U32.is_eq(cm, 1), Bool.pick(B, String.eq(top_tag(stack_of(b)), "body"), to_head(b, node), append(b, node)), b))
+    Bool.pick(B, U32.is_eq(cm, 1), Bool.pick(B, StrEq.eq(top_tag(stack_of(b)), "body"), to_head(b, node), append(b, node)), b))
 
 def on_token(t: Tk.Tok, +b: B) -> B:
   match t:

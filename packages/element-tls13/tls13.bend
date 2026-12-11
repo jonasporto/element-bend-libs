@@ -1,11 +1,11 @@
 import Base
-import element-crypto@0.1.0.0/suite.bend as Suite
-import element-crypto@0.1.0.0/sha256.bend as Sha256
-import element-crypto@0.1.0.0/hmac.bend as Hmac
-import element-crypto@0.1.0.0/chacha20.bend as ChaCha
-import element-crypto@0.1.0.0/poly1305.bend as Poly
-import element-crypto@0.1.0.0/gcm.bend as Gcm
-import element-crypto@0.1.0.0/x25519.bend as X
+import element-crypto@0.1.0.1/suite.bend as Suite
+import element-crypto@0.1.0.1/sha256.bend as Sha256
+import element-crypto@0.1.0.1/hmac.bend as Hmac
+import element-crypto@0.1.0.1/chacha20.bend as ChaCha
+import element-crypto@0.1.0.1/poly1305.bend as Poly
+import element-crypto@0.1.0.1/gcm.bend as Gcm
+import element-crypto@0.1.0.1/x25519.bend as X
 
 # TLS 1.3 (RFC 8446), the pure half: wire encoding, the key schedule, the
 # ClientHello, ServerHello parsing, record protection and Finished.

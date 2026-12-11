@@ -3,7 +3,7 @@
 An HTML parser after the WHATWG algorithm: the full tokenizer, tree construction reduced to what server-rendered pages need, all 2231 named entities, serialization.
 
 ```bend
-import element-html@0.1.0.1/parse.bend as Parse
+import element-html@0.1.0.2/parse.bend as Parse
 ```
 
 Import the module you use: `package.bend` only gathers the modules for the
@@ -24,7 +24,7 @@ anything specific to it.
 
 ## Depends on
 
-- none beyond Base
+- `element-text@0.1.0.1`
 
 ## Native code
 

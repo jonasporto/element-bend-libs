@@ -3,7 +3,7 @@
 A style sheet split into rules and declarations, as CSS Syntax 3, without interpreting them.
 
 ```bend
-import element-css-syntax@0.1.0.2/parse.bend as Parse
+import element-css-syntax@0.1.0.3/parse.bend as Parse
 ```
 
 Import the module you use: `package.bend` only gathers the modules for the

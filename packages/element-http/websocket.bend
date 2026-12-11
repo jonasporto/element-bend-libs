@@ -1,8 +1,8 @@
 import Base
-import element-crypto@0.1.0.0/sha1.bend as Sha1
-import element-crypto@0.1.0.0/sha256.bend as Sha256
-import element-text@0.1.0.0/base64.bend as B64
-import element-text@0.1.0.0/utf8.bend as U
+import element-crypto@0.1.0.1/sha1.bend as Sha1
+import element-crypto@0.1.0.1/sha256.bend as Sha256
+import element-text@0.1.0.1/base64.bend as B64
+import element-text@0.1.0.1/utf8.bend as U
 
 # WebSocket server side (RFC 6455), pure: the opening handshake's accept key
 # and 101 response, and frames. A server's frames are unmasked; a client's

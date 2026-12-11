@@ -1,9 +1,9 @@
 import Base
 import ./sock.bend as Sock
-import element-tls13@0.1.0.0/client.bend as C
+import element-tls13@0.1.0.1/client.bend as C
 import element-hostio@0.1.0.0/clock.bend as Wall
-import element-x509@0.1.0.0/cert.bend as X509
-import element-x509@0.1.0.0/pem.bend as Pem
+import element-x509@0.1.0.1/cert.bend as X509
+import element-x509@0.1.0.1/pem.bend as Pem
 import ./http.bend as Http
 
 # Runs the sans-IO TLS client (client.bend: 1.3, else 1.2) over a socket: write what it

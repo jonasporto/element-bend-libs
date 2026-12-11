@@ -1,4 +1,5 @@
 import Base
+import element-text@0.1.0.1/eq.bend as StrEq
 import ./dom.bend as Dom
 
 # A DOM tree back to HTML (the HTML fragment serialization algorithm,
@@ -7,12 +8,12 @@ import ./dom.bend as Dom
 # Parsing the result gives the same tree for trees the parser built.
 
 def is_void(+t: String) -> Bool:
-  String.eq(t, "area") || String.eq(t, "base") || String.eq(t, "br") || String.eq(t, "col") || String.eq(t, "embed") ||
-    String.eq(t, "hr") || String.eq(t, "img") || String.eq(t, "input") || String.eq(t, "link") || String.eq(t, "meta") ||
-    String.eq(t, "source") || String.eq(t, "track") || String.eq(t, "wbr")
+  StrEq.eq(t, "area") || StrEq.eq(t, "base") || StrEq.eq(t, "br") || StrEq.eq(t, "col") || StrEq.eq(t, "embed") ||
+    StrEq.eq(t, "hr") || StrEq.eq(t, "img") || StrEq.eq(t, "input") || StrEq.eq(t, "link") || StrEq.eq(t, "meta") ||
+    StrEq.eq(t, "source") || StrEq.eq(t, "track") || StrEq.eq(t, "wbr")
 
 def is_raw(+t: String) -> Bool:
-  String.eq(t, "script") || String.eq(t, "style")
+  StrEq.eq(t, "script") || StrEq.eq(t, "style")
 
 def esc_go(s: String, +attr: Bool) -> String:
   match s:

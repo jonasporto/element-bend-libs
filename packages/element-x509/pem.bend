@@ -1,5 +1,5 @@
 import Base
-import element-text@0.1.0.0/base64.bend as B64
+import element-text@0.1.0.1/base64.bend as B64
 
 # PEM (RFC 7468): every "-----BEGIN CERTIFICATE-----" ... "-----END
 # CERTIFICATE-----" block of a text as its DER bytes. Other blocks and text

@@ -3,7 +3,7 @@
 HTTP/1.1 client over TCP and TLS: requests, chunked bodies, gzip, redirects, cookies, DNS.
 
 ```bend
-import element-http@0.1.1.0/fetch.bend as Fetch
+import element-http@0.1.1.1/fetch.bend as Fetch
 ```
 
 Import the module you use: `package.bend` only gathers the modules for the
@@ -26,12 +26,12 @@ anything specific to it.
 
 - `element-asn1@0.1.0.0`
 - `element-compress@0.1.0.1`
-- `element-crypto@0.1.0.0`
+- `element-crypto@0.1.0.1`
 - `element-hostio@0.1.0.0`
 - `element-rfc3986@0.1.0.2`
-- `element-text@0.1.0.0`
-- `element-tls13@0.1.0.0`
-- `element-x509@0.1.0.0`
+- `element-text@0.1.0.1`
+- `element-tls13@0.1.0.1`
+- `element-x509@0.1.0.1`
 
 ## Native code
 

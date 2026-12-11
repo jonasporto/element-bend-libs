@@ -76,10 +76,32 @@ def esc_used(e: Esc) -> Nat:
     case Esc{c, used}:
       used
 
-# The string body after an opening quote: its characters (reversed) and how
-# many source characters it took, closing quote included.
+# The string body after an opening quote: its characters (reversed), how
+# many source characters it took (closing quote included), and whether it is
+# not a JSON string (RFC 8259 section 7: no closing quote, a raw control
+# character, an escape other than \" \\ \/ \b \f \n \r \t \uXXXX).
 type Str is Data:
-  Str{rev: List<&2, Char>, used: Nat}
+  Str{rev: List<&2, Char>, used: Nat, bad: Bool}
+
+def is_hex(+c: Char) -> Bool:
+  +u = Char.to_u32(c)
+  Char.is_digit(c) || ((u >= 97 : U32) && (u <= 102 : U32)) || ((u >= 65 : U32) && (u <= 70 : U32))
+
+def all_hex(s: String, +ok: Bool) -> Bool:
+  match s:
+    case SNil{}:
+      ok
+    case SCon{+c, t}:
+      all_hex(t, ok && is_hex(c))
+
+# The escape after a backslash (t starts after it) is one JSON has.
+def esc_ok(+t: String) -> Bool:
+  +e = Char.to_u32(nth_c(String.to_list(String.take(t, 1n)), 0n))
+  +h = String.take(String.drop(t, 1n), 4n)
+  +four = Nat.is_eq(String.length(h), 4n) && all_hex(h, True{})
+  Bool.pick(Bool, U32.is_eq(e, 117), four,
+    U32.is_eq(e, 34) || U32.is_eq(e, 92) || U32.is_eq(e, 47) || U32.is_eq(e, 98) || U32.is_eq(e, 102) ||
+      U32.is_eq(e, 110) || U32.is_eq(e, 114) || U32.is_eq(e, 116))
 
 type SK is Data:
   SChar{}
@@ -98,24 +120,26 @@ def after_esc(+t: String) -> String:
 
 # `k` classifies the head of s (computed by the caller): a plain character,
 # the closing quote (or the end), or a backslash escape.
-def str_step(fuel: Nat, s: String, +acc: List<&2, Char>, +used: Nat, k: SK) -> Str:
+def str_step(fuel: Nat, s: String, +acc: List<&2, Char>, +used: Nat, k: SK, +bad: Bool) -> Str:
   match fuel:
     case 0n:
-      Str{acc, used}
+      Str{acc, used, True{}}
     case 1n+f:
       match s:
         case SNil{}:
-          Str{acc, used}
+          Str{acc, used, True{}}
         case SCon{+c, +t}:
           match k:
             case SClose{}:
-              Str{acc, Nat.add(used, 1n)}
+              Str{acc, Nat.add(used, 1n), bad}
             case SChar{}:
-              str_step(f, t, c <> acc, Nat.add(used, 1n), sk_of(t))
+              +ctl = (Char.to_u32(c) < 32 : U32)
+              str_step(f, t, c <> acc, Nat.add(used, 1n), sk_of(t), bad || ctl)
             case SEsc{}:
               +e = esc_of(t)
+              +ok = esc_ok(t)
               +rest = after_esc(t)
-              str_step(f, rest, Char.from_u32(esc_c(e)) <> acc, Nat.add(used, Nat.add(esc_used(e), 1n)), sk_of(rest))
+              str_step(f, rest, Char.from_u32(esc_c(e)) <> acc, Nat.add(used, Nat.add(esc_used(e), 1n)), sk_of(rest), bad || Bool.not(ok))
 
 def num_char(+c: Char) -> Bool:
   Char.is_digit(c) || Char.is_eq(c, '-') || Char.is_eq(c, '+') || Char.is_eq(c, '.') || Char.is_eq(c, 'e') || Char.is_eq(c, 'E')
@@ -141,6 +165,40 @@ def num_run(s: String, go: Bool) -> String:
         case True{}:
           SCon{c, num_run(t, num_head(t))}
 
+# A number as RFC 8259 section 6 writes it: -?(0|[1-9][0-9]*)(.[0-9]+)?([eE][+-]?[0-9]+)?.
+# One fold over a state: 0 start, 1 after '-', 2 a leading 0, 3 integer
+# digits, 4 after '.', 5 fraction digits, 6 after e, 7 after its sign, 8
+# exponent digits, 9 not a number. (num_run takes any run of digits, signs,
+# dots and e's: "-", "01", "1.", "1e+" and "1.2.3" were numbers.)
+def num_next(+st: U32, +c: Char) -> U32:
+  +d = Char.is_digit(c)
+  +z = Char.is_eq(c, '0')
+  +dot = Char.is_eq(c, '.')
+  +e = Char.is_eq(c, 'e') || Char.is_eq(c, 'E')
+  +sign = Char.is_eq(c, '+') || Char.is_eq(c, '-')
+  Bool.pick(U32, U32.is_zero(st), Bool.pick(U32, Char.is_eq(c, '-'), 1, Bool.pick(U32, z, 2, Bool.pick(U32, d, 3, 9))),
+    Bool.pick(U32, U32.is_eq(st, 1), Bool.pick(U32, z, 2, Bool.pick(U32, d, 3, 9)),
+      Bool.pick(U32, U32.is_eq(st, 2), Bool.pick(U32, dot, 4, Bool.pick(U32, e, 6, 9)),
+        Bool.pick(U32, U32.is_eq(st, 3), Bool.pick(U32, d, 3, Bool.pick(U32, dot, 4, Bool.pick(U32, e, 6, 9))),
+          Bool.pick(U32, U32.is_eq(st, 4), Bool.pick(U32, d, 5, 9),
+            Bool.pick(U32, U32.is_eq(st, 5), Bool.pick(U32, d, 5, Bool.pick(U32, e, 6, 9)),
+              Bool.pick(U32, U32.is_eq(st, 6), Bool.pick(U32, sign, 7, Bool.pick(U32, d, 8, 9)),
+                Bool.pick(U32, U32.is_eq(st, 7) || U32.is_eq(st, 8), Bool.pick(U32, d, 8, 9), 9))))))))
+
+def num_go(s: String, +st: U32) -> U32:
+  match s:
+    case SNil{}:
+      st
+    case SCon{+c, t}:
+      num_go(t, num_next(st, c))
+
+def num_ok(+n: String) -> Bool:
+  +st = num_go(n, 0)
+  U32.is_eq(st, 2) || U32.is_eq(st, 3) || U32.is_eq(st, 5) || U32.is_eq(st, 8)
+
+def num_tok(+n: String) -> Tok:
+  Bool.pick(Tok, num_ok(n), TVal{JNum{n}}, TBad{})
+
 type TK is Data:
   KSpace{}
   KPunct{}
@@ -149,8 +207,13 @@ type TK is Data:
   KWord{}
   KBad{}
 
+# JSON's whitespace (RFC 8259 section 2): space, tab, LF, CR. Not Base's
+# Char.is_space, which also takes VT and FF.
+def json_space(+c: Char) -> Bool:
+  Char.is_eq(c, ' ') || Char.is_eq(c, '\t') || Char.is_eq(c, '\n') || Char.is_eq(c, '\r')
+
 def tk_of(+c: Char) -> TK:
-  Bool.pick(TK, Char.is_space(c), KSpace{},
+  Bool.pick(TK, json_space(c), KSpace{},
     Bool.pick(TK, Char.is_eq(c, '{') || Char.is_eq(c, '}') || Char.is_eq(c, '[') || Char.is_eq(c, ']') || Char.is_eq(c, ':') || Char.is_eq(c, ','), KPunct{},
       Bool.pick(TK, Char.is_eq(c, '"'), KStr{},
         Bool.pick(TK, Char.is_digit(c) || Char.is_eq(c, '-'), KNum{},
@@ -172,13 +235,17 @@ def word(+s: String) -> Step:
 
 def str_tok(r: Str) -> Step:
   match r:
-    case Str{rev, used}:
-      Step{Some{TVal{JStr{rev_str(rev)}}}, Nat.add(used, 1n)}
+    case Str{rev, used, bad}:
+      match bad:
+        case True{}:
+          Step{Some{TBad{}}, Nat.add(used, 1n)}
+        case False{}:
+          Step{Some{TVal{JStr{rev_str(rev)}}}, Nat.add(used, 1n)}
 
 # `fuel` is the tokenizer's own (no String.length of the rest per string,
 # which made parsing quadratic in the number of strings).
 def string_tok(+fuel: Nat, +t: String) -> Step:
-  str_tok(str_step(fuel, t, Nil{}, 0n, sk_of(t)))
+  str_tok(str_step(fuel, t, Nil{}, 0n, sk_of(t), False{}))
 
 def step_of(k: TK, +c: Char, +s: String, +t: String, +fuel: Nat) -> Step:
   match k:
@@ -190,7 +257,7 @@ def step_of(k: TK, +c: Char, +s: String, +t: String, +fuel: Nat) -> Step:
       string_tok(fuel, t)
     case KNum{}:
       +n = num_run(s, num_head(s))
-      Step{Some{TVal{JNum{n}}}, String.length(n)}
+      Step{Some{num_tok(n)}, String.length(n)}
     case KWord{}:
       word(s)
     case KBad{}:
@@ -252,33 +319,53 @@ def str_of_json(j: Json) -> Maybe<&2, String>:
     case JObj{keys, vals}:
       None{}
 
+def is_some_j(m: Maybe<&2, Json>) -> Bool:
+  match m:
+    case None{}:
+      False{}
+    case Some{v}:
+      True{}
+
+def is_some_s(m: Maybe<&2, String>) -> Bool:
+  match m:
+    case None{}:
+      False{}
+    case Some{v}:
+      True{}
+
 # A value lands in the top frame: an array item, an object key (a string
-# when no key waits), or the value for the waiting key.
-def add_val(stack: List<&2, Frame>, +v: Json, +done: Maybe<&2, Json>) -> B:
+# when no key waits), or the value for the waiting key. `bad` is carried:
+# once a text is not JSON nothing after makes it JSON (a bad token followed
+# by a value was forgotten: `[True]` and `[*]` parsed). A second top-level
+# value (`[][]`) and a key that is not a string (`{1:1}` was `{}`) are bad.
+def add_val(stack: List<&2, Frame>, +v: Json, +done: Maybe<&2, Json>, +bad: Bool) -> B:
   match stack:
     case Nil{}:
-      B{Nil{}, Some{v}, False{}}
+      B{Nil{}, Some{v}, bad || is_some_j(done)}
     case Con{f, t}:
       match f:
         case FArr{+items}:
-          B{FArr{v <> items} <> t, done, False{}}
+          B{FArr{v <> items} <> t, done, bad}
         case FObj{+keys, +vals, key}:
           match key:
             case None{}:
-              B{FObj{keys, vals, str_of_json(v)} <> t, done, False{}}
+              +k = str_of_json(v)
+              B{FObj{keys, vals, k} <> t, done, bad || Bool.not(is_some_s(k))}
             case Some{k}:
-              B{FObj{k <> keys, v <> vals, None{}} <> t, done, False{}}
+              B{FObj{k <> keys, v <> vals, None{}} <> t, done, bad}
 
-def close_top(stack: List<&2, Frame>, +done: Maybe<&2, Json>) -> B:
+# A close bracket of the other kind (`{]`, `[}`) is bad, as one with
+# nothing open.
+def close_top(stack: List<&2, Frame>, +done: Maybe<&2, Json>, +obj: Bool, +bad: Bool) -> B:
   match stack:
     case Nil{}:
       B{Nil{}, done, True{}}
     case Con{f, t}:
       match f:
         case FArr{items}:
-          add_val(t, JArr{List.reverse(&2, Json, items)}, done)
+          add_val(t, JArr{List.reverse(&2, Json, items)}, done, bad || obj)
         case FObj{keys, vals, key}:
-          add_val(t, JObj{List.reverse(&2, String, keys), List.reverse(&2, Json, vals)}, done)
+          add_val(t, JObj{List.reverse(&2, String, keys), List.reverse(&2, Json, vals)}, done, bad || Bool.not(obj))
 
 def on_tok(b: B, t: Tok) -> B:
   match b:
@@ -287,32 +374,138 @@ def on_tok(b: B, t: Tok) -> B:
         case TOpen{obj}:
           B{Bool.pick(Frame, obj, FObj{Nil{}, Nil{}, None{}}, FArr{Nil{}}) <> stack, done, bad}
         case TClose{obj}:
-          close_top(stack, done)
+          close_top(stack, done, obj, bad)
         case TColon{}:
           B{stack, done, bad}
         case TComma{}:
           B{stack, done, bad}
         case TVal{v}:
-          add_val(stack, v, done)
+          add_val(stack, v, done, bad)
         case TBad{}:
           B{stack, done, True{}}
 
-def build(ts: List<&2, Tok>, +b: B) -> B:
+# ---- the grammar's order (RFC 8259 sections 2, 4, 5) ----------------------------------
+#
+# What may come next, as one number: 0 a value, 1 a comma or a close (after
+# a value), 2 a key or '}' (after '{'), 3 a colon (after a key), 4 nothing
+# (the text's value is done), 5 a value or ']' (after '['), 6 a key (after a
+# comma in an object). A token that may not come there makes the text bad:
+# `[1 2]`, `[1,]`, `[,1]`, `{"a" 1}`, `{"a":1,}` and `["a":1]` were parsed
+# (commas and colons were not checked), where V8's JSON.parse throws.
+
+# A token's kind: 0 '[', 1 '{', 2 ']', 3 '}', 4 ':', 5 ',', 6 a string, 7
+# another value, 8 a bad token.
+def val_kind(v: Json) -> U32:
+  match v:
+    case JStr{s}:
+      6
+    case JNull{}:
+      7
+    case JBool{b}:
+      7
+    case JNum{n}:
+      7
+    case JArr{items}:
+      7
+    case JObj{keys, vals}:
+      7
+
+def tok_kind(t: Tok) -> U32:
+  match t:
+    case TOpen{obj}:
+      Bool.pick(U32, obj, 1, 0)
+    case TClose{obj}:
+      Bool.pick(U32, obj, 3, 2)
+    case TColon{}:
+      4
+    case TComma{}:
+      5
+    case TVal{v}:
+      val_kind(v)
+    case TBad{}:
+      8
+
+def tok_ok(+k: U32, +e: U32) -> Bool:
+  +value = U32.is_eq(e, 0) || U32.is_eq(e, 5)
+  +key = U32.is_eq(e, 2) || U32.is_eq(e, 6)
+  Bool.pick(Bool, U32.is_eq(k, 0) || U32.is_eq(k, 1) || U32.is_eq(k, 7), value,
+    Bool.pick(Bool, U32.is_eq(k, 2), U32.is_eq(e, 1) || U32.is_eq(e, 5),
+      Bool.pick(Bool, U32.is_eq(k, 3), U32.is_eq(e, 1) || U32.is_eq(e, 2),
+        Bool.pick(Bool, U32.is_eq(k, 4), U32.is_eq(e, 3),
+          Bool.pick(Bool, U32.is_eq(k, 5), U32.is_eq(e, 1),
+            Bool.pick(Bool, U32.is_eq(k, 6), value || key, False{}))))))
+
+# What may come after token kind k, where e was expected; `empty`: no frame
+# is open after it, `obj`: the open frame is an object.
+def tok_next(+k: U32, +e: U32, +empty: Bool, +obj: Bool) -> U32:
+  +after = Bool.pick(U32, empty, 4, 1)
+  Bool.pick(U32, U32.is_eq(k, 0), 5,
+    Bool.pick(U32, U32.is_eq(k, 1), 2,
+      Bool.pick(U32, U32.is_eq(k, 4), 0,
+        Bool.pick(U32, U32.is_eq(k, 5), Bool.pick(U32, obj, 6, 0),
+          Bool.pick(U32, U32.is_eq(k, 6) && (U32.is_eq(e, 2) || U32.is_eq(e, 6)), 3,
+            Bool.pick(U32, U32.is_eq(k, 8), e, after))))))
+
+def top_obj(xs: List<&2, Frame>) -> Bool:
+  match xs:
+    case Nil{}:
+      False{}
+    case Con{f, t}:
+      match f:
+        case FArr{items}:
+          False{}
+        case FObj{keys, vals, key}:
+          True{}
+
+def b_empty(b: B) -> Bool:
+  match b:
+    case B{stack, done, bad}:
+      List.is_empty(&2, Frame, stack)
+
+def b_obj(b: B) -> Bool:
+  match b:
+    case B{stack, done, bad}:
+      top_obj(stack)
+
+def b_bad(b: B, +more: Bool) -> B:
+  match b:
+    case B{stack, done, bad}:
+      B{stack, done, bad || more}
+
+# The builder and what may come next.
+type S is Data:
+  S{b: B, exp: U32}
+
+def on_tok_s(s: S, +t: Tok) -> S:
+  match s:
+    case S{b, +exp}:
+      +k = tok_kind(t)
+      +nb = on_tok(b, t)
+      +ok = tok_ok(k, exp)
+      S{b_bad(nb, Bool.not(ok)), tok_next(k, exp, b_empty(nb), b_obj(nb))}
+
+def build(ts: List<&2, Tok>, +s: S) -> S:
   match ts:
     case Nil{}:
-      b
+      s
     case Con{t, rest}:
-      build(rest, on_tok(b, t))
+      build(rest, on_tok_s(s, t))
 
 def result(b: B) -> Maybe<&2, Json>:
   match b:
     case B{stack, done, bad}:
       Bool.pick(Maybe<&2, Json>, bad || Bool.not(List.is_empty(&2, Frame, stack)), None{}, done)
 
-# A JSON text as a value; None when it is not JSON. (Lenient in one way:
-# commas and colons are not checked for position.)
+def result_s(s: S) -> Maybe<&2, Json>:
+  match s:
+    case S{b, exp}:
+      Bool.pick(Maybe<&2, Json>, U32.is_eq(exp, 4), result(b), None{})
+
+# A JSON text as a value; None when it is not JSON (RFC 8259, as V8's
+# JSON.parse reads it: every file of JSONTestSuite's test_parsing answers
+# as V8 does).
 def parse(+s: String) -> Maybe<&2, Json>:
-  result(build(tokens(String.length(s), s, Nil{}), B{Nil{}, None{}, False{}}))
+  result_s(build(tokens(String.length(s), s, Nil{}), S{B{Nil{}, None{}, False{}}, 0}))
 
 # ---- writing -------------------------------------------------------------------------
 
